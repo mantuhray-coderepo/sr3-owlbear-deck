@@ -6,244 +6,30 @@ const CTX_CONFIG_ID = "com.sr3.tactical.deck/ctx-configure";
 const CTX_REMOVE_ID = "com.sr3.tactical.deck/ctx-remove";
 
 const ACTOR_PRESETS = {
-  streetsam: {
-    name: "Street Samurai",
-    reaction: 8,
-    initDice: 3,
-    body: 6,
-    willpower: 5,
-    mpcp: 0,
-    combatPool: 8,
-    poolRem: 8,
-    controlPool: 0,
-    ctrlRem: 0,
-    vcr: 0,
-    ballistic: 6,
-    impact: 4
-  },
-  rigger: {
-    name: "Rigger",
-    reaction: 6,
-    initDice: 1,
-    body: 4,
-    willpower: 5,
-    mpcp: 3,
-    combatPool: 5,
-    poolRem: 5,
-    controlPool: 8,
-    ctrlRem: 8,
-    vcr: 2,
-    ballistic: 4,
-    impact: 3
-  },
-  decker: {
-    name: "Cyberdecker",
-    reaction: 5,
-    initDice: 1,
-    body: 4,
-    willpower: 6,
-    mpcp: 6,
-    combatPool: 5,
-    poolRem: 5,
-    controlPool: 0,
-    ctrlRem: 0,
-    vcr: 0,
-    ballistic: 3,
-    impact: 2
-  },
-  mage: {
-    name: "Combat Mage",
-    reaction: 5,
-    initDice: 1,
-    body: 4,
-    willpower: 7,
-    mpcp: 0,
-    combatPool: 6,
-    poolRem: 6,
-    controlPool: 0,
-    ctrlRem: 0,
-    vcr: 0,
-    ballistic: 3,
-    impact: 2
-  },
-  sec: {
-    name: "Corporate Sec",
-    reaction: 5,
-    initDice: 1,
-    body: 5,
-    willpower: 4,
-    mpcp: 0,
-    combatPool: 5,
-    poolRem: 5,
-    controlPool: 0,
-    ctrlRem: 0,
-    vcr: 0,
-    ballistic: 5,
-    impact: 4
-  }
+  streetsam: { name: "Street Samurai", reaction: 8, initDice: 3, body: 6, willpower: 5, mpcp: 0, combatPool: 8, poolRem: 8, controlPool: 0, ctrlRem: 0, vcr: 0, ballistic: 6, impact: 4 },
+  rigger: { name: "Rigger", reaction: 6, initDice: 1, body: 4, willpower: 5, mpcp: 3, combatPool: 5, poolRem: 5, controlPool: 8, ctrlRem: 8, vcr: 2, ballistic: 4, impact: 3 },
+  decker: { name: "Cyberdecker", reaction: 5, initDice: 1, body: 4, willpower: 6, mpcp: 6, combatPool: 5, poolRem: 5, controlPool: 0, ctrlRem: 0, vcr: 0, ballistic: 3, impact: 2 },
+  mage: { name: "Combat Mage", reaction: 5, initDice: 1, body: 4, willpower: 7, mpcp: 0, combatPool: 6, poolRem: 6, controlPool: 0, ctrlRem: 0, vcr: 0, ballistic: 3, impact: 2 },
+  sec: { name: "Corporate Sec", reaction: 5, initDice: 1, body: 5, willpower: 4, mpcp: 0, combatPool: 5, poolRem: 5, controlPool: 0, ctrlRem: 0, vcr: 0, ballistic: 5, impact: 4 }
 };
 
 const VEHICLE_PRESETS = {
-  westwind: {
-    name: "Eurocar Westwind 2000",
-    handling: 3,
-    body: 3,
-    armor: 2,
-    speed: 60,
-    pilot: 2,
-    mode: "MANUAL"
-  },
-  rotodrone: {
-    name: "MCT-Nissan Roto-Drone",
-    handling: 4,
-    body: 2,
-    armor: 3,
-    speed: 45,
-    pilot: 3,
-    mode: "PILOT"
-  },
-  roadmaster: {
-    name: "Ares Roadmaster",
-    handling: 4,
-    body: 8,
-    armor: 6,
-    speed: 45,
-    pilot: 2,
-    mode: "MANUAL"
-  }
+  westwind: { name: "Eurocar Westwind 2000", handling: 3, body: 3, armor: 2, speed: 60, pilot: 2, mode: "MANUAL" },
+  rotodrone: { name: "MCT-Nissan Roto-Drone", handling: 4, body: 2, armor: 3, speed: 45, pilot: 3, mode: "PILOT" },
+  roadmaster: { name: "Ares Roadmaster", handling: 4, body: 8, armor: 6, speed: 45, pilot: 2, mode: "MANUAL" }
 };
 
 const ENHANCEMENT_PRESETS = {
-  stim3: {
-    idPrefix: "stim3",
-    name: "Stim Patch R3",
-    category: "Patch",
-    stunHeal: 3,
-    tnMod: -1,
-    reacMod: 0,
-    initDiceMod: 0,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 0
-  },
-  stim6: {
-    idPrefix: "stim6",
-    name: "Stim Patch R6",
-    category: "Patch",
-    stunHeal: 6,
-    tnMod: -2,
-    reacMod: 0,
-    initDiceMod: 0,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 0
-  },
-  jazz: {
-    idPrefix: "jazz",
-    name: "Jazz",
-    category: "Drug",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 2,
-    initDiceMod: 1,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 2
-  },
-  kamikaze: {
-    idPrefix: "kamikaze",
-    name: "Kamikaze",
-    category: "Drug",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 1,
-    initDiceMod: 1,
-    bodyMod: 2,
-    ballisticMod: 0,
-    impactMod: 2,
-    poolMod: 2
-  },
-  cram: {
-    idPrefix: "cram",
-    name: "Cram",
-    category: "Drug",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 1,
-    initDiceMod: 1,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 2
-  },
-  psyche: {
-    idPrefix: "psyche",
-    name: "Psyche",
-    category: "Drug",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 0,
-    initDiceMod: 0,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 2
-  },
-  inc_reflex_1: {
-    idPrefix: "inc_reflex_1",
-    name: "Increase Reflexes I",
-    category: "Spell",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 1,
-    initDiceMod: 1,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 0
-  },
-  inc_reflex_2: {
-    idPrefix: "inc_reflex_2",
-    name: "Increase Reflexes II",
-    category: "Spell",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 2,
-    initDiceMod: 2,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 0
-  },
-  armor_spell_4: {
-    idPrefix: "armor_spell_4",
-    name: "Sustained Armor (4)",
-    category: "Spell",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 0,
-    initDiceMod: 0,
-    bodyMod: 0,
-    ballisticMod: 4,
-    impactMod: 4,
-    poolMod: 0
-  },
-  focus_combat_2: {
-    idPrefix: "focus_combat_2",
-    name: "Combat Focus (+2 Pool)",
-    category: "Focus",
-    stunHeal: 0,
-    tnMod: 0,
-    reacMod: 0,
-    initDiceMod: 0,
-    bodyMod: 0,
-    ballisticMod: 0,
-    impactMod: 0,
-    poolMod: 2
-  }
+  stim3: { idPrefix: "stim3", name: "Stim Patch R3", category: "Patch", stunHeal: 3, tnMod: -1, reacMod: 0, initDiceMod: 0, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 0 },
+  stim6: { idPrefix: "stim6", name: "Stim Patch R6", category: "Patch", stunHeal: 6, tnMod: -2, reacMod: 0, initDiceMod: 0, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 0 },
+  jazz: { idPrefix: "jazz", name: "Jazz", category: "Drug", stunHeal: 0, tnMod: 0, reacMod: 2, initDiceMod: 1, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 2 },
+  kamikaze: { idPrefix: "kamikaze", name: "Kamikaze", category: "Drug", stunHeal: 0, tnMod: 0, reacMod: 1, initDiceMod: 1, bodyMod: 2, ballisticMod: 0, impactMod: 2, poolMod: 2 },
+  cram: { idPrefix: "cram", name: "Cram", category: "Drug", stunHeal: 0, tnMod: 0, reacMod: 1, initDiceMod: 1, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 2 },
+  psyche: { idPrefix: "psyche", name: "Psyche", category: "Drug", stunHeal: 0, tnMod: 0, reacMod: 0, initDiceMod: 0, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 2 },
+  inc_reflex_1: { idPrefix: "inc_reflex_1", name: "Increase Reflexes I", category: "Spell", stunHeal: 0, tnMod: 0, reacMod: 1, initDiceMod: 1, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 0 },
+  inc_reflex_2: { idPrefix: "inc_reflex_2", name: "Increase Reflexes II", category: "Spell", stunHeal: 0, tnMod: 0, reacMod: 2, initDiceMod: 2, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 0 },
+  armor_spell_4: { idPrefix: "armor_spell_4", name: "Sustained Armor (4)", category: "Spell", stunHeal: 0, tnMod: 0, reacMod: 0, initDiceMod: 0, bodyMod: 0, ballisticMod: 4, impactMod: 4, poolMod: 0 },
+  focus_combat_2: { idPrefix: "focus_combat_2", name: "Combat Focus (+2 Pool)", category: "Focus", stunHeal: 0, tnMod: 0, reacMod: 0, initDiceMod: 0, bodyMod: 0, ballisticMod: 0, impactMod: 0, poolMod: 2 }
 };
 
 let role = "PLAYER";
@@ -263,15 +49,33 @@ let state = {
   logs: []
 };
 
-// --- PERMISSION & ENHANCEMENT HELPERS ---
+// --- PERMISSION & VISIBILITY HELPERS ---
 function isGM() {
   return role === "GM";
+}
+
+function isOwnedByMe(entity) {
+  return Boolean(entity && myPlayerId && entity.ownerPlayerId === myPlayerId);
+}
+
+function canViewEntity(entity) {
+  if (isGM()) return true;
+  if (!state.gmLocked) return true;
+  return isOwnedByMe(entity);
 }
 
 function canEditEntity(entity) {
   if (isGM()) return true;
   if (!state.gmLocked) return true;
-  return Boolean(entity && entity.ownerPlayerId && entity.ownerPlayerId === myPlayerId);
+  return isOwnedByMe(entity);
+}
+
+function getVisibleActors() {
+  return isGM() ? state.actors : state.actors.filter(a => canViewEntity(a));
+}
+
+function getVisibleVehicles() {
+  return isGM() ? state.vehicles : state.vehicles.filter(v => canViewEntity(v));
 }
 
 function getPlayerName(playerId) {
@@ -419,7 +223,7 @@ async function importEncounterJson(file) {
       logs: Array.isArray(incoming.logs) ? incoming.logs : []
     };
 
-    addLog(`Loaded encounter from "${file.name}" (${state.actors.length} personnel, ${state.vehicles.length} vehicles).`);
+    addLog(`Loaded encounter from "${file.name}".`);
     await pushState();
   } catch (err) {
     addLog(`JSON Import error: ${err.message || "Invalid JSON file"}.`, "danger");
@@ -430,12 +234,8 @@ async function importEncounterJson(file) {
 // --- MAP TOKEN DAMAGE BADGES & FOCUS ---
 function getTrackedTokenIds() {
   const ids = new Set();
-  for (const actor of state.actors) {
-    if (actor.tokenId) ids.add(actor.tokenId);
-  }
-  for (const veh of state.vehicles) {
-    if (veh.tokenId) ids.add(veh.tokenId);
-  }
+  for (const actor of state.actors) if (actor.tokenId) ids.add(actor.tokenId);
+  for (const veh of state.vehicles) if (veh.tokenId) ids.add(veh.tokenId);
   return ids;
 }
 
@@ -451,7 +251,6 @@ function hasTokenPositionChanged(items) {
       moved = true;
     }
   }
-
   return moved;
 }
 
@@ -465,7 +264,7 @@ async function focusLinkedToken(tokenId, labelName = "Token") {
     const items = await OBR.scene.items.getItems([tokenId]);
     const token = items[0];
     if (!token || !token.position) {
-      addLog(`Focus failed: Linked map token for "${labelName}" was not found in the scene.`, "warn");
+      addLog(`Focus failed: Linked map token for "${labelName}" was not found.`, "warn");
       render();
       return;
     }
@@ -488,17 +287,10 @@ function formatBadgeText(parts) {
 
 function getBadgeColors(entity, kind) {
   if (kind === "vehicle") {
-    return {
-      bg: entity.damage >= 10 ? "#7f1d1d" : "#9a3412",
-      text: "#fff7ed"
-    };
+    return { bg: entity.damage >= 10 ? "#7f1d1d" : "#9a3412", text: "#fff7ed" };
   }
-  if (entity.phys >= 10 || entity.stun >= 10) {
-    return { bg: "#7f1d1d", text: "#fee2e2" };
-  }
-  if (entity.phys > 0) {
-    return { bg: "#991b1b", text: "#ffffff" };
-  }
+  if (entity.phys >= 10 || entity.stun >= 10) return { bg: "#7f1d1d", text: "#fee2e2" };
+  if (entity.phys > 0) return { bg: "#991b1b", text: "#ffffff" };
   return { bg: "#92400e", text: "#fef3c7" };
 }
 
@@ -518,20 +310,14 @@ async function syncTokenBadges() {
       if (actor.stun > 0) parts.push(`STN ${actor.stun}/10`);
       if (actor.phys > 0) parts.push(`PHY ${actor.phys}/10`);
       if (parts.length > 0) {
-        desiredByToken.set(actor.tokenId, {
-          text: formatBadgeText(parts),
-          colors: getBadgeColors(actor, "actor")
-        });
+        desiredByToken.set(actor.tokenId, { text: formatBadgeText(parts), colors: getBadgeColors(actor, "actor") });
       }
     }
 
     for (const veh of state.vehicles) {
       if (!veh.tokenId) continue;
       if (veh.damage > 0) {
-        desiredByToken.set(veh.tokenId, {
-          text: formatBadgeText([`CHS ${veh.damage}/10`]),
-          colors: getBadgeColors(veh, "vehicle")
-        });
+        desiredByToken.set(veh.tokenId, { text: formatBadgeText([`CHS ${veh.damage}/10`]), colors: getBadgeColors(veh, "vehicle") });
       }
     }
 
@@ -540,9 +326,7 @@ async function syncTokenBadges() {
     const tokenMap = new Map(linkedTokens.map(t => [t.id, t]));
 
     for (const t of linkedTokens) {
-      if (t.position) {
-        lastTokenPositions.set(t.id, { x: t.position.x, y: t.position.y });
-      }
+      if (t.position) lastTokenPositions.set(t.id, { x: t.position.x, y: t.position.y });
     }
 
     const allSceneItems = await OBR.scene.items.getItems();
@@ -560,9 +344,7 @@ async function syncTokenBadges() {
       }
     }
 
-    if (toDelete.length > 0) {
-      await OBR.scene.items.deleteItems(toDelete);
-    }
+    if (toDelete.length > 0) await OBR.scene.items.deleteItems(toDelete);
 
     const toAdd = [];
     const toUpdateIds = [];
@@ -570,12 +352,7 @@ async function syncTokenBadges() {
     for (const [tokenId, spec] of desiredByToken.entries()) {
       const token = tokenMap.get(tokenId);
       if (!token) continue;
-
-      const pos = {
-        x: token.position.x,
-        y: token.position.y + 42
-      };
-
+      const pos = { x: token.position.x, y: token.position.y + 42 };
       const existing = existingByOwnerToken.get(tokenId);
       if (existing) {
         toUpdateIds.push(existing.id);
@@ -605,19 +382,13 @@ async function syncTokenBadges() {
             item.text.plainText = spec.text;
             item.text.style.fillColor = spec.colors.text;
           }
-          if (spec && item.style) {
-            item.style.backgroundColor = spec.colors.bg;
-          }
-          if (token) {
-            item.position = { x: token.position.x, y: token.position.y + 42 };
-          }
+          if (spec && item.style) item.style.backgroundColor = spec.colors.bg;
+          if (token) item.position = { x: token.position.x, y: token.position.y + 42 };
         }
       });
     }
 
-    if (toAdd.length > 0) {
-      await OBR.scene.items.addItems(toAdd);
-    }
+    if (toAdd.length > 0) await OBR.scene.items.addItems(toAdd);
   } catch (err) {
     console.warn("SR3 badge sync skipped:", err);
   }
@@ -693,7 +464,7 @@ function applyEnhancementToActor() {
   if (!actor || !template || !canEditEntity(actor)) return;
 
   actor.enhancements = getActorEnhancements(actor);
-  const entry = {
+  actor.enhancements.push({
     id: crypto.randomUUID(),
     key,
     name: template.name,
@@ -705,20 +476,12 @@ function applyEnhancementToActor() {
     ballisticMod: template.ballisticMod,
     impactMod: template.impactMod,
     poolMod: template.poolMod
-  };
+  });
 
-  actor.enhancements.push(entry);
+  if (template.stunHeal > 0) actor.stun = Math.max(0, actor.stun - template.stunHeal);
+  if (template.poolMod > 0) actor.poolRem = Math.min(getEffectiveActorStats(actor).combatPool, actor.poolRem + template.poolMod);
 
-  if (template.stunHeal > 0) {
-    actor.stun = Math.max(0, actor.stun - template.stunHeal);
-  }
-  if (template.poolMod > 0) {
-    actor.poolRem = Math.min(getEffectiveActorStats(actor).combatPool, actor.poolRem + template.poolMod);
-  }
-
-  addLog(
-    `Applied ${template.category} "${template.name}" to ${actor.name}${template.stunHeal > 0 ? ` (-${template.stunHeal} Stun)` : ""}.`
-  );
+  addLog(`Applied ${template.category} "${template.name}" to ${actor.name}${template.stunHeal > 0 ? ` (-${template.stunHeal} Stun)` : ""}.`);
   pushState();
 }
 
@@ -728,21 +491,14 @@ async function resolveSelectedTokenForKind(kind) {
   if (!selection || selection.length === 0) return null;
 
   const items = await OBR.scene.items.getItems(selection);
-  const matching = items.filter(item =>
-    kind === "vehicle" ? item.layer === "PROP" : item.layer !== "PROP"
-  );
-
+  const matching = items.filter(item => kind === "vehicle" ? item.layer === "PROP" : item.layer !== "PROP");
   if (matching.length !== 1) return null;
-  const token = matching[0];
-  const labelName = token.text?.plainText || token.name || "";
-  const suggestedOwner = token.createdUserId && token.createdUserId !== myPlayerId
-    ? token.createdUserId
-    : "";
 
+  const token = matching[0];
   return {
     tokenId: token.id,
-    tokenName: labelName,
-    ownerPlayerId: suggestedOwner
+    tokenName: token.text?.plainText || token.name || "",
+    ownerPlayerId: token.createdUserId && token.createdUserId !== myPlayerId ? token.createdUserId : ""
   };
 }
 
@@ -760,9 +516,7 @@ async function spawnPreset(presetValue) {
       ownerPlayerId: bound?.ownerPlayerId || ""
     };
     state.actors.push(actor);
-    addLog(
-      `Deployed archetype preset: ${actor.name}${bound?.tokenId ? " (bound to selected map token)" : ""}.`
-    );
+    addLog(`Deployed preset: ${actor.name}${bound?.tokenId ? " (bound to token)" : ""}.`);
     await pushState();
     openConfigModal("actor", actor.id);
     return;
@@ -778,9 +532,7 @@ async function spawnPreset(presetValue) {
       ownerPlayerId: bound?.ownerPlayerId || ""
     };
     state.vehicles.push(veh);
-    addLog(
-      `Deployed vehicle preset: ${veh.name}${bound?.tokenId ? " (bound to selected map token)" : ""}.`
-    );
+    addLog(`Deployed vehicle preset: ${veh.name}${bound?.tokenId ? " (bound to token)" : ""}.`);
     await pushState();
     openConfigModal("vehicle", veh.id);
   }
@@ -801,22 +553,8 @@ async function syncContextMenus() {
   await OBR.contextMenu.create({
     id: CTX_CONFIG_ID,
     icons: [
-      {
-        icon: iconUrl,
-        label: "SR3: Add / Configure",
-        filter: {
-          every: [{ key: "layer", value: "CHARACTER", operator: "==" }],
-          max: 1
-        }
-      },
-      {
-        icon: iconUrl,
-        label: "SR3: Add / Configure Vehicle",
-        filter: {
-          every: [{ key: "layer", value: "PROP", operator: "==" }],
-          max: 1
-        }
-      }
+      { icon: iconUrl, label: "SR3: Add / Configure", filter: { every: [{ key: "layer", value: "CHARACTER", operator: "==" }], max: 1 } },
+      { icon: iconUrl, label: "SR3: Add / Configure Vehicle", filter: { every: [{ key: "layer", value: "PROP", operator: "==" }], max: 1 } }
     ],
     async onClick(context) {
       const item = context.items[0];
@@ -862,12 +600,7 @@ async function syncContextMenus() {
       {
         icon: iconUrl,
         label: "SR3: Remove from Deck",
-        filter: {
-          some: [
-            { key: "layer", value: "CHARACTER", operator: "==" },
-            { key: "layer", value: "PROP", operator: "==" }
-          ]
-        }
+        filter: { some: [{ key: "layer", value: "CHARACTER", operator: "==" }, { key: "layer", value: "PROP", operator: "==" }] }
       }
     ],
     async onClick(context) {
@@ -878,7 +611,7 @@ async function syncContextMenus() {
       state.vehicles = state.vehicles.filter(v => !ids.has(v.tokenId));
       const removed = before - (state.actors.length + state.vehicles.length);
       if (removed > 0) {
-        addLog(`Removed ${removed} token(s) from SR3 Deck via context menu.`);
+        addLog(`Removed ${removed} token(s) from SR3 Deck.`);
         await pushState();
       }
     }
@@ -901,8 +634,7 @@ function rollAllInitiative() {
       dice += actor.vcr;
     }
     const pen = getActorPenalty(actor).init;
-    const raw = reac + rollStandardD6(dice) - pen;
-    actor.currentInit = Math.max(0, raw);
+    actor.currentInit = Math.max(0, reac + rollStandardD6(dice) - pen);
   });
 
   state.vehicles.forEach(veh => {
@@ -915,7 +647,7 @@ function rollAllInitiative() {
     }
   });
 
-  addLog(`Turn 1 Initiative rolled for all personnel and vehicles.`);
+  addLog("Turn 1 Initiative rolled.");
   pushState();
 }
 
@@ -926,7 +658,7 @@ function nextPass() {
   state.vehicles.forEach(v => { v.currentInit = Math.max(0, v.currentInit - 10); });
   const stillActing = state.actors.some(a => a.currentInit > 0) || state.vehicles.some(v => v.currentInit > 0);
   addLog(
-    `Initiative Pass ${state.pass} (-10 Init). ${stillActing ? "Active combatants remain." : "All passes exhausted — advance to Next Turn."}`,
+    `Initiative Pass ${state.pass} (-10 Init). ${stillActing ? "Active combatants remain." : "All passes done — advance to Next Turn."}`,
     stillActing ? "info" : "warn"
   );
   pushState();
@@ -942,11 +674,11 @@ function nextTurn() {
   });
   rollAllInitiative();
   state.turn = nextTurnNum;
-  addLog(`Combat Turn ${state.turn} started. Combat & Control Pools refreshed.`);
+  addLog(`Combat Turn ${state.turn} started. Pools refreshed.`);
   pushState();
 }
 
-// --- TOKEN IMPORT FROM OWLBEAR SCENE ---
+// --- TOKEN IMPORT ---
 async function importSelectedTokens() {
   if (!OBR.isAvailable || (!isGM() && state.gmLocked)) return;
   const selection = await OBR.player.getSelection();
@@ -992,7 +724,7 @@ function handleRuleOfSix() {
   const botch = successes === 0 && ones > rolls.length / 2;
 
   addLog(
-    `[${label}] Rolled ${base + pool}d6 vs TN ${tn}: [${rolls.join(", ")}] → <strong>${successes} Success(es)</strong>${botch ? " (RULE OF ONE BOTCH!)" : ""}`,
+    `[${label}] Rolled ${base + pool}d6 vs TN ${tn}: [${rolls.join(", ")}] → <strong>${successes} Success(es)</strong>${botch ? " (BOTCH!)" : ""}`,
     botch ? "danger" : (successes > 0 ? "info" : "warn")
   );
   pushState();
@@ -1042,7 +774,7 @@ function handleFirefight() {
 
   defender.phys = Math.min(10, defender.phys + boxes);
   addLog(
-    `Firefight HIT: ${attacker.name} → ${defender.name} (${netHits} net hits). Body ${defEff.body} resisted vs TN ${resistTn} (${resistSucc} succ) → <strong>${boxes} Physical boxes</strong> applied!`,
+    `Firefight HIT: ${attacker.name} → ${defender.name} (${netHits} net hits). Body ${defEff.body} resisted vs TN ${resistTn} (${resistSucc} succ) → <strong>${boxes} Physical boxes</strong>!`,
     boxes > 0 ? "danger" : "info"
   );
   pushState();
@@ -1092,11 +824,8 @@ function handleMatrixAttack() {
   const finalLevel = stagedLevel - Math.floor(resistSucc / 2);
   const boxes = levelToBoxes(finalLevel);
 
-  if (track === "phys") {
-    defender.phys = Math.min(10, defender.phys + boxes);
-  } else {
-    defender.stun = Math.min(10, defender.stun + boxes);
-  }
+  if (track === "phys") defender.phys = Math.min(10, defender.phys + boxes);
+  else defender.stun = Math.min(10, defender.stun + boxes);
 
   let fbMsg = "";
   if (feedback === "black_stun") {
@@ -1108,7 +837,7 @@ function handleMatrixAttack() {
   }
 
   addLog(
-    `Matrix HIT: ${attacker.name} → ${defender.name} (${netHits} net hits, ${dmgCode} vs Rtg ${defRating} TN ${resistTn}, ${resistSucc} succ) → <strong>${boxes} ${track === "phys" ? "Physical" : "Stun"} boxes</strong>!${fbMsg}`,
+    `Matrix HIT: ${attacker.name} → ${defender.name} (${netHits} net hits) → <strong>${boxes} ${track === "phys" ? "Physical" : "Stun"} boxes</strong>!${fbMsg}`,
     boxes > 0 || fbMsg ? "danger" : "info"
   );
   pushState();
@@ -1131,13 +860,11 @@ function handleDrugAddictionTest() {
   const toxin = parseDamageCode(code);
   const finalLevel = toxin.level - Math.floor(succ / 2);
   const boxes = levelToBoxes(finalLevel);
-  if (boxes > 0) {
-    actor.stun = Math.min(10, actor.stun + boxes);
-  }
+  if (boxes > 0) actor.stun = Math.min(10, actor.stun + boxes);
 
   const addictionFlag = succ === 0 ? " <strong>ADDICTION / OVERDOSE CHECK!</strong>" : "";
   addLog(
-    `Drug/Toxin (${substance}) on ${actor.name}: Rolled ${diceCount}d6 (BOD+WIL) vs TN ${tn} → ${succ} succ${boxes > 0 ? `, <strong>+${boxes} Stun</strong>` : ", resisted cleanly"}.${addictionFlag}`,
+    `Drug/Toxin (${substance}) on ${actor.name}: ${diceCount}d6 vs TN ${tn} → ${succ} succ${boxes > 0 ? `, <strong>+${boxes} Stun</strong>` : ""}.${addictionFlag}`,
     succ === 0 || boxes > 0 ? "danger" : "info"
   );
   pushState();
@@ -1173,7 +900,7 @@ function handleAstralCombat() {
   const netHits = atkSucc - defSucc;
 
   if (netHits <= 0) {
-    addLog(`Astral Combat: ${attacker.name} missed ${defender.name} on ${plane.toUpperCase()} plane (Atk ${atkSucc} vs Def ${defSucc} at TN ${finalTn}).`);
+    addLog(`Astral Combat: ${attacker.name} missed ${defender.name} on ${plane.toUpperCase()} plane.`);
     pushState();
     return;
   }
@@ -1187,14 +914,11 @@ function handleAstralCombat() {
   const finalLevel = stagedLevel - Math.floor(resistSucc / 2);
   const boxes = levelToBoxes(finalLevel);
 
-  if (track === "phys") {
-    defender.phys = Math.min(10, defender.phys + boxes);
-  } else {
-    defender.stun = Math.min(10, defender.stun + boxes);
-  }
+  if (track === "phys") defender.phys = Math.min(10, defender.phys + boxes);
+  else defender.stun = Math.min(10, defender.stun + boxes);
 
   addLog(
-    `Astral HIT [${plane.toUpperCase()}]: ${attacker.name} → ${defender.name} (${netHits} net hits, ${dmgCode} vs WIL ${defWil} TN ${resistTn}, ${resistSucc} succ) → <strong>${boxes} ${track === "phys" ? "Physical" : "Stun"} boxes</strong>!`,
+    `Astral HIT [${plane.toUpperCase()}]: ${attacker.name} → ${defender.name} (${netHits} net hits) → <strong>${boxes} ${track === "phys" ? "Physical" : "Stun"} boxes</strong>!`,
     boxes > 0 ? "danger" : "info"
   );
   pushState();
@@ -1218,15 +942,12 @@ function handleSpellDrainTest() {
   const boxes = levelToBoxes(finalLevel);
 
   if (boxes > 0) {
-    if (track === "phys") {
-      caster.phys = Math.min(10, caster.phys + boxes);
-    } else {
-      caster.stun = Math.min(10, caster.stun + boxes);
-    }
+    if (track === "phys") caster.phys = Math.min(10, caster.phys + boxes);
+    else caster.stun = Math.min(10, caster.stun + boxes);
   }
 
   addLog(
-    `Spell Drain (${caster.name}): Rolled ${wil}d6 (WIL) vs TN ${tn} → ${succ} succ on ${code} → <strong>${boxes} ${track === "phys" ? "Physical" : "Stun"} drain</strong>!`,
+    `Spell Drain (${caster.name}): ${wil}d6 vs TN ${tn} → ${succ} succ on ${code} → <strong>${boxes} ${track === "phys" ? "Physical" : "Stun"} drain</strong>!`,
     boxes > 0 ? "danger" : "info"
   );
   pushState();
@@ -1251,7 +972,7 @@ function triggerCrashTest(vehicle) {
   }
 
   addLog(
-    `CRASH TEST (${vehicle.name} at Speed ${vehicle.speed}): Base ${baseDmg}S vs Body ${vehicle.body} (TN ${resistTn}, ${succ} succ) → <strong>${boxes} Vehicle Damage!</strong>${dumpMsg}`,
+    `CRASH TEST (${vehicle.name} at Speed ${vehicle.speed}): → <strong>${boxes} Vehicle Damage!</strong>${dumpMsg}`,
     "danger"
   );
 }
@@ -1281,9 +1002,9 @@ function handleHandlingTest() {
   const succ = rolls.filter(r => r >= handlingTn).length;
 
   if (succ >= 1) {
-    addLog(`Handling PASS (${veh.name}): Rolled ${skill + pool}d6 vs TN ${handlingTn} → ${succ} success(es). Control maintained.`);
+    addLog(`Handling PASS (${veh.name}) vs TN ${handlingTn} → ${succ} success(es).`);
   } else {
-    addLog(`Handling FAILED (${veh.name}) vs TN ${handlingTn}! Triggering SR3 Crash Test...`, "warn");
+    addLog(`Handling FAILED (${veh.name}) vs TN ${handlingTn}! Triggering Crash Test...`, "warn");
     triggerCrashTest(veh);
   }
   pushState();
@@ -1320,7 +1041,7 @@ function handleAntiVehicle() {
 
   veh.damage = Math.min(10, veh.damage + boxes);
   addLog(
-    `Vehicle Impact on ${veh.name}: ${code} (${netHits} net hits) vs Body ${veh.body} & Eff. Armor ${effectiveArmor} (TN ${resistTn}, ${succ} succ) → <strong>${boxes} Chassis Boxes!</strong>`,
+    `Vehicle Impact on ${veh.name}: ${code} (${netHits} net hits) → <strong>${boxes} Chassis Boxes!</strong>`,
     boxes > 0 ? "danger" : "info"
   );
   pushState();
@@ -1355,15 +1076,12 @@ function openConfigModal(kind, id) {
 
   updateModalTokenStatus(entity.tokenId);
   document.getElementById("btn-rebind-token").disabled = !isGM() && state.gmLocked;
-  if (!isGM() && state.gmLocked) {
-    document.getElementById("btn-unlink-token").disabled = true;
-  }
+  if (!isGM() && state.gmLocked) document.getElementById("btn-unlink-token").disabled = true;
 
   const ownerSelect = document.getElementById("cfg-owner");
   ownerSelect.innerHTML = `<option value="">-- GM Only / Unassigned --</option>` +
     partyPlayers.map(p => `<option value="${p.id}" ${entity.ownerPlayerId === p.id ? "selected" : ""}>${p.name} (${p.role})</option>`).join("");
   ownerSelect.disabled = !isGM();
-
   document.getElementById("btn-delete-entity").disabled = !isGM() && state.gmLocked;
 
   if (kind === "actor") {
@@ -1399,46 +1117,36 @@ function closeConfigModal() {
 
 async function rebindEntityToSelectedToken() {
   if (!OBR.isAvailable || (!isGM() && state.gmLocked)) return;
-
   const id = document.getElementById("cfg-id").value;
   const kind = document.getElementById("cfg-kind").value;
-  const entity = kind === "actor"
-    ? state.actors.find(a => a.id === id)
-    : state.vehicles.find(v => v.id === id);
-
+  const entity = kind === "actor" ? state.actors.find(a => a.id === id) : state.vehicles.find(v => v.id === id);
   if (!entity || !canEditEntity(entity)) return;
 
   const bound = await resolveSelectedTokenForKind(kind);
   if (!bound) {
-    const expectedType = kind === "vehicle" ? "Prop (Vehicle/Drone)" : "Character/NPC";
-    addLog(`Rebind failed: Select exactly one ${expectedType} token on the map first.`, "warn");
+    addLog(`Rebind failed: Select exactly one ${kind === "vehicle" ? "Prop" : "Character"} token first.`, "warn");
     render();
     return;
   }
 
   state.actors.forEach(a => { if (a.id !== entity.id && a.tokenId === bound.tokenId) a.tokenId = ""; });
   state.vehicles.forEach(v => { if (v.id !== entity.id && v.tokenId === bound.tokenId) v.tokenId = ""; });
-
   entity.tokenId = bound.tokenId;
   updateModalTokenStatus(entity.tokenId);
-  addLog(`Rebound "${entity.name}" to map token (${bound.tokenName || bound.tokenId.slice(0, 8)}).`);
+  addLog(`Rebound "${entity.name}" to token.`);
   await pushState();
 }
 
 async function unlinkEntityToken() {
   if (!isGM() && state.gmLocked) return;
-
   const id = document.getElementById("cfg-id").value;
   const kind = document.getElementById("cfg-kind").value;
-  const entity = kind === "actor"
-    ? state.actors.find(a => a.id === id)
-    : state.vehicles.find(v => v.id === id);
-
+  const entity = kind === "actor" ? state.actors.find(a => a.id === id) : state.vehicles.find(v => v.id === id);
   if (!entity || !canEditEntity(entity) || !entity.tokenId) return;
 
   entity.tokenId = "";
   updateModalTokenStatus("");
-  addLog(`Unlinked map token from "${entity.name}".`);
+  addLog(`Unlinked token from "${entity.name}".`);
   await pushState();
 }
 
@@ -1449,16 +1157,11 @@ document.getElementById("config-form").addEventListener("submit", e => {
   e.preventDefault();
   const id = document.getElementById("cfg-id").value;
   const kind = document.getElementById("cfg-kind").value;
-  const entity = kind === "actor"
-    ? state.actors.find(a => a.id === id)
-    : state.vehicles.find(v => v.id === id);
-
+  const entity = kind === "actor" ? state.actors.find(a => a.id === id) : state.vehicles.find(v => v.id === id);
   if (!entity || !canEditEntity(entity)) return;
 
   entity.name = document.getElementById("cfg-name").value.trim() || entity.name;
-  if (isGM()) {
-    entity.ownerPlayerId = document.getElementById("cfg-owner").value;
-  }
+  if (isGM()) entity.ownerPlayerId = document.getElementById("cfg-owner").value;
 
   if (kind === "actor") {
     entity.reaction = parseInt(document.getElementById("cfg-reaction").value, 10) || 1;
@@ -1470,8 +1173,7 @@ document.getElementById("config-form").addEventListener("submit", e => {
     entity.ballistic = parseInt(document.getElementById("cfg-ballistic").value, 10) || 0;
     entity.impact = parseInt(document.getElementById("cfg-impact").value, 10) || 0;
     entity.combatPool = parseInt(document.getElementById("cfg-combatPool").value, 10) || 0;
-    const effMaxPool = getEffectiveActorStats(entity).combatPool;
-    entity.poolRem = Math.min(entity.poolRem, effMaxPool);
+    entity.poolRem = Math.min(entity.poolRem, getEffectiveActorStats(entity).combatPool);
     entity.controlPool = parseInt(document.getElementById("cfg-controlPool").value, 10) || 0;
     entity.ctrlRem = Math.min(entity.ctrlRem, entity.controlPool);
   } else {
@@ -1483,7 +1185,7 @@ document.getElementById("config-form").addEventListener("submit", e => {
     entity.mode = document.getElementById("cfg-mode").value;
   }
 
-  addLog(`Updated configuration for ${entity.name}.`);
+  addLog(`Updated ${entity.name}.`);
   closeConfigModal();
   pushState();
 });
@@ -1492,21 +1194,123 @@ document.getElementById("btn-delete-entity").addEventListener("click", () => {
   if (!isGM() && state.gmLocked) return;
   const id = document.getElementById("cfg-id").value;
   const kind = document.getElementById("cfg-kind").value;
-  if (kind === "actor") {
-    state.actors = state.actors.filter(a => a.id !== id);
-  } else {
-    state.vehicles = state.vehicles.filter(v => v.id !== id);
-  }
+  if (kind === "actor") state.actors = state.actors.filter(a => a.id !== id);
+  else state.vehicles = state.vehicles.filter(v => v.id !== id);
   closeConfigModal();
   pushState();
 });
 
 document.getElementById("btn-close-modal").addEventListener("click", closeConfigModal);
 
+// --- CARD RENDERERS ---
+function renderActorCard(actor, { allowRemove = false } = {}) {
+  const eff = getEffectiveActorStats(actor);
+  const pen = getActorPenalty(actor);
+  const inc = actor.phys >= 10 || actor.stun >= 10;
+  const editable = canEditEntity(actor);
+  const ownerLabel = getPlayerName(actor.ownerPlayerId);
+  const enhs = getActorEnhancements(actor);
+
+  const enhChips = enhs.map(e => `
+    <span class="owner-tag" title="${e.category}: ${e.name}">
+      ${e.name}${editable ? ` <button type="button" class="btn-link" onclick="window.removeEnhancement('${actor.id}', '${e.id}')">×</button>` : ""}
+    </span>
+  `).join("");
+
+  return `
+    <div class="card ${actor.currentInit > 0 && !inc ? "active-pass" : ""} ${inc ? "incapacitated" : ""} ${isOwnedByMe(actor) ? "owned-by-me" : ""}">
+      <div class="card-top">
+        <div class="card-title">
+          <span class="init-badge">${actor.currentInit}</span>
+          <span>${actor.name}</span>
+          ${ownerLabel ? `<span class="owner-tag">${ownerLabel}</span>` : ""}
+          ${pen.tn > 0 ? `<span class="penalty-tag">${pen.label}</span>` : ""}
+        </div>
+        <div class="card-actions">
+          ${actor.tokenId ? `<button class="btn-link" title="Focus Token" onclick="window.focusToken('${actor.tokenId}', '${actor.name.replace(/'/g, "\\'")}')">⌖</button>` : ""}
+          ${editable ? `<button class="btn-link" title="Configure" onclick="window.openConfig('actor', '${actor.id}')">⚙</button>` : ""}
+          ${allowRemove ? `<button class="btn-link" title="Remove" onclick="window.removeActor('${actor.id}')">✕</button>` : ""}
+        </div>
+      </div>
+      <div class="stats-row">
+        <span>Reac: <strong>${eff.reaction}+${eff.initDice}d6</strong></span>
+        <span>Body: <strong>${eff.body}</strong></span>
+        <span>WIL: <strong>${actor.willpower ?? 4}</strong></span>
+        ${(actor.mpcp ?? 0) > 0 ? `<span>MPCP: <strong>${actor.mpcp}</strong></span>` : ""}
+        <span>Armor: <strong>${eff.ballistic}/${eff.impact}</strong></span>
+        <span>Pool: <strong>${actor.poolRem}/${eff.combatPool}</strong></span>
+        ${actor.vcr > 0 ? `<span>VCR: <strong>R${actor.vcr}</strong></span>` : ""}
+      </div>
+      ${enhs.length > 0 ? `<div class="stats-row" style="flex-wrap:wrap; gap:4px;">${enhChips}</div>` : ""}
+      <div class="monitor-row">
+        <span class="monitor-label">STUN</span>
+        <div class="boxes">${renderBoxes(actor.id, "stun", actor.stun, "filled-stun", editable)}</div>
+      </div>
+      <div class="monitor-row">
+        <span class="monitor-label">PHYS</span>
+        <div class="boxes">${renderBoxes(actor.id, "phys", actor.phys, "filled-phys", editable)}</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderVehicleCard(veh, { allowRemove = false } = {}) {
+  const pen = getWoundPenalty(veh.damage);
+  const driver = state.actors.find(a => a.id === veh.driverId);
+  const vcrBonus = (driver && veh.mode === "VCR") ? driver.vcr : 0;
+  const liveHandling = Math.max(2, veh.handling + state.terrain + state.weather + Math.floor(veh.speed / 30) + pen.tn - vcrBonus);
+  const editable = canEditEntity(veh);
+  const ownerLabel = getPlayerName(veh.ownerPlayerId);
+
+  return `
+    <div class="card ${veh.damage >= 10 ? "incapacitated" : ""} ${isOwnedByMe(veh) ? "owned-by-me" : ""}">
+      <div class="card-top">
+        <div class="card-title">
+          <span class="init-badge">${veh.currentInit}</span>
+          <span>${veh.name}</span>
+          ${ownerLabel ? `<span class="owner-tag">${ownerLabel}</span>` : ""}
+          <span class="penalty-tag" style="color:var(--cyan);background:rgba(0,243,255,0.1)">HND TN ${liveHandling}</span>
+        </div>
+        <div class="card-actions">
+          ${veh.tokenId ? `<button class="btn-link" title="Focus Token" onclick="window.focusToken('${veh.tokenId}', '${veh.name.replace(/'/g, "\\'")}')">⌖</button>` : ""}
+          ${editable ? `<button class="btn-link" title="Configure" onclick="window.openConfig('vehicle', '${veh.id}')">⚙</button>` : ""}
+          ${allowRemove ? `<button class="btn-link" title="Remove" onclick="window.removeVehicle('${veh.id}')">✕</button>` : ""}
+        </div>
+      </div>
+      <div class="stats-row">
+        <span>Hnd: <strong>${veh.handling}</strong></span>
+        <span>Body: <strong>${veh.body}</strong></span>
+        <span>Armor: <strong>${veh.armor}</strong></span>
+        <span>Speed: <strong>${veh.speed}</strong>
+          ${editable ? `<button class="btn-link" onclick="window.adjSpeed('${veh.id}', -15)">[-]</button>
+          <button class="btn-link" onclick="window.adjSpeed('${veh.id}', 15)">[+]</button>` : ""}
+        </span>
+      </div>
+      <div class="stats-row">
+        <select ${!editable ? "disabled" : ""} onchange="window.assignDriver('${veh.id}', this.value)">
+          <option value="">-- Autopilot / No Driver --</option>
+          ${state.actors.map(a => `<option value="${a.id}" ${veh.driverId === a.id ? "selected" : ""}>${a.name}</option>`).join("")}
+        </select>
+        <select ${!editable ? "disabled" : ""} onchange="window.setVehMode('${veh.id}', this.value)">
+          <option value="MANUAL" ${veh.mode === "MANUAL" ? "selected" : ""}>Manual</option>
+          <option value="REMOTE" ${veh.mode === "REMOTE" ? "selected" : ""}>Remote</option>
+          <option value="VCR" ${veh.mode === "VCR" ? "selected" : ""}>VCR Jumped-In</option>
+          <option value="PILOT" ${veh.mode === "PILOT" ? "selected" : ""}>Pilot (${veh.pilot})</option>
+        </select>
+      </div>
+      <div class="monitor-row">
+        <span class="monitor-label">CHASSIS</span>
+        <div class="boxes">${renderBoxes(veh.id, "veh", veh.damage, "filled-veh", editable)}</div>
+      </div>
+    </div>
+  `;
+}
+
 // --- RENDER UI ---
 function render() {
   document.getElementById("turn-num").textContent = state.turn;
   document.getElementById("pass-num").textContent = state.pass;
+  document.getElementById("init-summary").textContent = `Turn ${state.turn} · Pass ${state.pass}`;
   document.getElementById("env-terrain").value = state.terrain;
   document.getElementById("env-weather").value = state.weather;
 
@@ -1523,128 +1327,84 @@ function render() {
     el.disabled = globalLocked;
   });
 
-  const sortedActors = [...state.actors].sort((a, b) => b.currentInit - a.currentInit);
-  document.getElementById("actor-count").textContent = `${sortedActors.length} Active`;
+  // 1. Initiative Ladder (visible to all so players know their place in order)
+  const ladder = [
+    ...state.actors.map(a => ({
+      id: a.id,
+      name: a.name,
+      kind: "Runner/NPC",
+      init: a.currentInit,
+      inc: a.phys >= 10 || a.stun >= 10,
+      mine: isOwnedByMe(a),
+      owner: getPlayerName(a.ownerPlayerId),
+      tokenId: a.tokenId
+    })),
+    ...state.vehicles.map(v => ({
+      id: v.id,
+      name: v.name,
+      kind: "Vehicle",
+      init: v.currentInit,
+      inc: v.damage >= 10,
+      mine: isOwnedByMe(v),
+      owner: getPlayerName(v.ownerPlayerId),
+      tokenId: v.tokenId
+    }))
+  ].sort((a, b) => b.init - a.init);
 
-  const actorsList = document.getElementById("actors-list");
-  actorsList.innerHTML = sortedActors.map(actor => {
-    const eff = getEffectiveActorStats(actor);
-    const pen = getActorPenalty(actor);
-    const inc = actor.phys >= 10 || actor.stun >= 10;
-    const editable = canEditEntity(actor);
-    const ownerLabel = getPlayerName(actor.ownerPlayerId);
-    const enhs = getActorEnhancements(actor);
-
-    const enhChips = enhs.map(e => `
-      <span class="owner-tag" title="${e.category}: ${e.name}">
-        ${e.name}${editable ? ` <button type="button" class="btn-link" onclick="window.removeEnhancement('${actor.id}', '${e.id}')">×</button>` : ""}
-      </span>
-    `).join("");
-
-    return `
-      <div class="card ${actor.currentInit > 0 && !inc ? "active-pass" : ""} ${inc ? "incapacitated" : ""} ${actor.ownerPlayerId === myPlayerId ? "owned-by-me" : ""}">
+  document.getElementById("initiative-order-list").innerHTML = ladder.length > 0
+    ? ladder.map((entry, idx) => `
+      <div class="card compact-card ${entry.init > 0 && !entry.inc ? "active-pass" : ""} ${entry.inc ? "incapacitated" : ""} ${entry.mine ? "owned-by-me" : ""}">
         <div class="card-top">
           <div class="card-title">
-            <span class="init-badge">${actor.currentInit}</span>
-            <span>${actor.name}</span>
-            ${ownerLabel ? `<span class="owner-tag">${ownerLabel}</span>` : ""}
-            ${pen.tn > 0 ? `<span class="penalty-tag">${pen.label}</span>` : ""}
+            <span class="init-badge">${entry.init}</span>
+            <span>#${idx + 1} ${entry.name}</span>
+            <span class="owner-tag">${entry.kind}</span>
+            ${entry.owner ? `<span class="owner-tag">${entry.owner}</span>` : ""}
           </div>
           <div class="card-actions">
-            ${actor.tokenId ? `<button class="btn-link" title="Focus Token on Map" onclick="window.focusToken('${actor.tokenId}', '${actor.name.replace(/'/g, "\\'")}')">⌖</button>` : ""}
-            ${editable ? `<button class="btn-link" title="Configure Stats & Owner" onclick="window.openConfig('actor', '${actor.id}')">⚙</button>` : ""}
-            ${!globalLocked ? `<button class="btn-link" title="Remove" onclick="window.removeActor('${actor.id}')">✕</button>` : ""}
+            ${entry.tokenId ? `<button class="btn-link" title="Focus Token" onclick="window.focusToken('${entry.tokenId}', '${entry.name.replace(/'/g, "\\'")}')">⌖</button>` : ""}
           </div>
-        </div>
-        <div class="stats-row">
-          <span>Reac: <strong>${eff.reaction}+${eff.initDice}d6</strong></span>
-          <span>Body: <strong>${eff.body}</strong></span>
-          <span>WIL: <strong>${actor.willpower ?? 4}</strong></span>
-          ${(actor.mpcp ?? 0) > 0 ? `<span>MPCP: <strong>${actor.mpcp}</strong></span>` : ""}
-          <span>Armor: <strong>${eff.ballistic}/${eff.impact}</strong></span>
-          <span>Pool: <strong>${actor.poolRem}/${eff.combatPool}</strong></span>
-          ${actor.vcr > 0 ? `<span>VCR: <strong>R${actor.vcr}</strong></span>` : ""}
-        </div>
-        ${enhs.length > 0 ? `<div class="stats-row" style="flex-wrap:wrap; gap:4px;">${enhChips}</div>` : ""}
-        <div class="monitor-row">
-          <span class="monitor-label">STUN</span>
-          <div class="boxes">${renderBoxes(actor.id, "stun", actor.stun, "filled-stun", editable)}</div>
-        </div>
-        <div class="monitor-row">
-          <span class="monitor-label">PHYS</span>
-          <div class="boxes">${renderBoxes(actor.id, "phys", actor.phys, "filled-phys", editable)}</div>
         </div>
       </div>
-    `;
-  }).join("");
+    `).join("")
+    : `<div class="log-entry">No combatants in initiative order.</div>`;
 
-  const vehiclesList = document.getElementById("vehicles-list");
-  vehiclesList.innerHTML = state.vehicles.map(veh => {
-    const pen = getWoundPenalty(veh.damage);
-    const driver = state.actors.find(a => a.id === veh.driverId);
-    const vcrBonus = (driver && veh.mode === "VCR") ? driver.vcr : 0;
-    const liveHandling = Math.max(2, veh.handling + state.terrain + state.weather + Math.floor(veh.speed / 30) + pen.tn - vcrBonus);
-    const editable = canEditEntity(veh);
-    const ownerLabel = getPlayerName(veh.ownerPlayerId);
+  // 2. Owned / Assigned Cards in Initiative Tab
+  const ownedActors = getVisibleActors();
+  const ownedVehicles = getVisibleVehicles();
+  document.getElementById("owned-section-title").textContent = isGM() ? "ALL PERSONNEL & VEHICLES" : "YOUR ASSIGNED UNITS";
+  document.getElementById("owned-count").textContent = `${ownedActors.length + ownedVehicles.length} Visible`;
 
-    return `
-      <div class="card ${veh.damage >= 10 ? "incapacitated" : ""} ${veh.ownerPlayerId === myPlayerId ? "owned-by-me" : ""}">
-        <div class="card-top">
-          <div class="card-title">
-            <span class="init-badge">${veh.currentInit}</span>
-            <span>${veh.name}</span>
-            ${ownerLabel ? `<span class="owner-tag">${ownerLabel}</span>` : ""}
-            <span class="penalty-tag" style="color:var(--cyan);background:rgba(0,243,255,0.1)">HND TN ${liveHandling}</span>
-          </div>
-          <div class="card-actions">
-            ${veh.tokenId ? `<button class="btn-link" title="Focus Token on Map" onclick="window.focusToken('${veh.tokenId}', '${veh.name.replace(/'/g, "\\'")}')">⌖</button>` : ""}
-            ${editable ? `<button class="btn-link" title="Configure Vehicle & Owner" onclick="window.openConfig('vehicle', '${veh.id}')">⚙</button>` : ""}
-            ${!globalLocked ? `<button class="btn-link" title="Remove" onclick="window.removeVehicle('${veh.id}')">✕</button>` : ""}
-          </div>
-        </div>
-        <div class="stats-row">
-          <span>Hnd: <strong>${veh.handling}</strong></span>
-          <span>Body: <strong>${veh.body}</strong></span>
-          <span>Armor: <strong>${veh.armor}</strong></span>
-          <span>Speed: <strong>${veh.speed}</strong>
-            ${editable ? `<button class="btn-link" onclick="window.adjSpeed('${veh.id}', -15)">[-]</button>
-            <button class="btn-link" onclick="window.adjSpeed('${veh.id}', 15)">[+]</button>` : ""}
-          </span>
-        </div>
-        <div class="stats-row">
-          <select ${!editable ? "disabled" : ""} onchange="window.assignDriver('${veh.id}', this.value)">
-            <option value="">-- Autopilot / No Driver --</option>
-            ${state.actors.map(a => `<option value="${a.id}" ${veh.driverId === a.id ? "selected" : ""}>${a.name}</option>`).join("")}
-          </select>
-          <select ${!editable ? "disabled" : ""} onchange="window.setVehMode('${veh.id}', this.value)">
-            <option value="MANUAL" ${veh.mode === "MANUAL" ? "selected" : ""}>Manual</option>
-            <option value="REMOTE" ${veh.mode === "REMOTE" ? "selected" : ""}>Remote</option>
-            <option value="VCR" ${veh.mode === "VCR" ? "selected" : ""}>VCR Jumped-In</option>
-            <option value="PILOT" ${veh.mode === "PILOT" ? "selected" : ""}>Pilot (${veh.pilot})</option>
-          </select>
-        </div>
-        <div class="monitor-row">
-          <span class="monitor-label">CHASSIS</span>
-          <div class="boxes">${renderBoxes(veh.id, "veh", veh.damage, "filled-veh", editable)}</div>
-        </div>
-      </div>
-    `;
-  }).join("");
+  document.getElementById("owned-cards-list").innerHTML = [
+    ...ownedActors.map(a => renderActorCard(a, { allowRemove: !globalLocked })),
+    ...ownedVehicles.map(v => renderVehicleCard(v, { allowRemove: !globalLocked }))
+  ].join("") || `<div class="log-entry">No characters or vehicles assigned to you yet.</div>`;
 
-  const actorOpts = state.actors.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+  // 3. Roster Tab
+  document.getElementById("roster-list").innerHTML = [
+    ...ownedActors.map(a => renderActorCard(a, { allowRemove: !globalLocked })),
+    ...ownedVehicles.map(v => renderVehicleCard(v, { allowRemove: !globalLocked }))
+  ].join("") || `<div class="log-entry">Nothing available in Roster view.</div>`;
+
+  // 4. Dropdowns
+  const selectableActors = state.actors.filter(a => canViewEntity(a));
+  const actorOpts = selectableActors.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+  const allActorOpts = state.actors.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+
   document.getElementById("enh-target").innerHTML = actorOpts;
   document.getElementById("ff-attacker").innerHTML = actorOpts;
-  document.getElementById("ff-defender").innerHTML = actorOpts;
+  document.getElementById("ff-defender").innerHTML = allActorOpts;
   document.getElementById("mx-attacker").innerHTML = actorOpts;
-  document.getElementById("mx-defender").innerHTML = actorOpts;
+  document.getElementById("mx-defender").innerHTML = allActorOpts;
   document.getElementById("drug-target").innerHTML = actorOpts;
   document.getElementById("as-attacker").innerHTML = actorOpts;
-  document.getElementById("as-defender").innerHTML = actorOpts;
+  document.getElementById("as-defender").innerHTML = allActorOpts;
   document.getElementById("drain-caster").innerHTML = actorOpts;
 
-  const vehOpts = state.vehicles.map(v => `<option value="${v.id}">${v.name}</option>`).join("");
+  const selectableVehicles = state.vehicles.filter(v => canViewEntity(v));
+  const vehOpts = selectableVehicles.map(v => `<option value="${v.id}">${v.name}</option>`).join("");
   document.getElementById("rg-vehicle").innerHTML = vehOpts;
-  document.getElementById("av-target").innerHTML = vehOpts;
+  document.getElementById("av-target").innerHTML = state.vehicles.map(v => `<option value="${v.id}">${v.name}</option>`).join("");
 
   document.getElementById("combat-log").innerHTML = state.logs.map(l =>
     `<div class="log-entry ${l.type}"><small style="color:var(--muted)">[${l.ts}]</small> ${l.text}</div>`
@@ -1722,19 +1482,27 @@ window.removeVehicle = (id) => {
   pushState();
 };
 
-// --- EVENT LISTENERS & OBR BOOTSTRAP ---
-document.querySelectorAll(".tab").forEach(btn => {
+// --- TAB NAVIGATION & EVENT LISTENERS ---
+document.querySelectorAll(".main-tab").forEach(btn => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab, .tab-content").forEach(el => el.classList.remove("active"));
+    document.querySelectorAll(".main-tab, .main-tab-content").forEach(el => el.classList.remove("active"));
     btn.classList.add("active");
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    document.getElementById(`main-tab-${btn.dataset.mainTab}`).classList.add("active");
+  });
+});
+
+document.querySelectorAll(".sub-tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".sub-tab, .sub-tab-content").forEach(el => el.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(`sub-tab-${btn.dataset.subTab}`).classList.add("active");
   });
 });
 
 document.getElementById("btn-gm-lock").addEventListener("click", () => {
   if (!isGM()) return;
   state.gmLocked = !state.gmLocked;
-  addLog(`GM Lock set to ${state.gmLocked ? "ON (Players restricted to owned tokens)" : "OFF (Open table editing)"}.`);
+  addLog(`GM Lock set to ${state.gmLocked ? "ON" : "OFF"}.`);
   pushState();
 });
 
@@ -1754,16 +1522,13 @@ document.getElementById("btn-import-json").addEventListener("click", () => {
 document.getElementById("file-import-json").addEventListener("change", async e => {
   const file = e.target.files?.[0];
   e.target.value = "";
-  if (file) {
-    await importEncounterJson(file);
-  }
+  if (file) await importEncounterJson(file);
 });
 
 document.getElementById("btn-apply-enh").addEventListener("click", applyEnhancementToActor);
 
 document.getElementById("btn-add-preset").addEventListener("click", async () => {
-  const val = document.getElementById("preset-select").value;
-  await spawnPreset(val);
+  await spawnPreset(document.getElementById("preset-select").value);
 });
 
 document.getElementById("btn-roll-init").addEventListener("click", rollAllInitiative);
