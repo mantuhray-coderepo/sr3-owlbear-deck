@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SR3 Tactical & Vehicular Deck</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "@owlbear-rodeo/sdk": "https://esm.sh/@owlbear-rodeo/sdk@3.0.0"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge-live" id="obr-status">CONNECTING...</span>
+      <h1>SR3 // MATRIX & RIGGING DECK</h1>
+    </div>
+
+    <div class="turn-controls">
+      <div class="stat-pill">TURN <strong id="turn-num">1</strong></div>
+      <div class="stat-pill">PASS <strong id="pass-num">1</strong></div>
+      <button id="btn-roll-init" class="btn btn-cyan" title="Roll Initiative for all">Roll Init</button>
+      <button id="btn-next-turn" class="btn btn-green">Next Turn</button>
+      <button id="btn-next-pass" class="btn btn-amber">Next Pass (-10)</button>
+    </div>
+
+    <div class="quick-actions">
+      <button id="btn-import-selected" class="btn btn-outline" title="Import selected map tokens">+ Selected Tokens</button>
+      <button id="btn-add-actor" class="btn btn-outline">+ Runner/NPC</button>
+      <button id="btn-add-vehicle" class="btn btn-outline">+ Vehicle/Drone</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT: PERSONNEL & RIGGERS -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>PERSONNEL & RIGGERS</h2>
+        <span class="sub" id="actor-count">0 Active</span>
+      </div>
+      <div id="actors-list" class="scroll-list"></div>
+    </section>
+
+    <!-- CENTER: VEHICLES, DRONES & TELEMETRY -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>VEHICLES & CHASE TELEMETRY</h2>
+        <div class="env-controls">
+          <select id="env-terrain" title="Chase Terrain">
+            <option value="0">Open Road (+0)</option>
+            <option value="1">City Traffic (+1)</option>
+            <option value="2">Off-Road / Alley (+2)</option>
+            <option value="4">Extreme / Rubble (+4)</option>
+          </select>
+          <select id="env-weather" title="Weather/Visibility">
+            <option value="0">Clear (+0)</option>
+            <option value="1">Rain / Dusk (+1)</option>
+            <option value="2">Heavy Storm / Fog (+2)</option>
+          </select>
+        </div>
+      </div>
+      <div id="vehicles-list" class="scroll-list"></div>
+    </section>
+
+    <!-- RIGHT: RESOLVERS & SHARED LOG -->
+    <section class="panel resolver-panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="dice">Rule of 6</button>
+        <button class="tab" data-tab="combat">Firefight</button>
+        <button class="tab" data-tab="rigger">Handling/Crash</button>
+        <button class="tab" data-tab="av">Anti-Vehicle</button>
+      </div>
+
+      <!-- TAB 1: RULE OF 6 -->
+      <div id="tab-dice" class="tab-content active">
+        <div class="form-grid">
+          <label>Skill/Attr Dice <input type="number" id="r6-base" value="6" min="1" max="40" /></label>
+          <label>Pool Dice <input type="number" id="r6-pool" value="2" min="0" max="20" /></label>
+          <label>Target Number <input type="number" id="r6-tn" value="4" min="2" max="30" /></label>
+          <label>Label <input type="text" id="r6-label" value="Skill Test" /></label>
+        </div>
+        <button id="btn-roll-r6" class="btn btn-cyan full-width">ROLL EXPLODING D6</button>
+      </div>
+
+      <!-- TAB 2: PERSONAL FIREFIGHT -->
+      <div id="tab-combat" class="tab-content">
+        <div class="form-grid">
+          <label>Attacker <select id="ff-attacker"></select></label>
+          <label>Defender <select id="ff-defender"></select></label>
+          <label>Attack Dice <input type="number" id="ff-atk-dice" value="6" min="1" /></label>
+          <label>Attack TN <input type="number" id="ff-atk-tn" value="4" min="2" /></label>
+          <label>Dodge Dice <input type="number" id="ff-def-dice" value="4" min="0" /></label>
+          <label>Base Damage <input type="text" id="ff-dmg" value="9M" placeholder="e.g. 9M" /></label>
+        </div>
+        <button id="btn-resolve-ff" class="btn btn-amber full-width">RESOLVE FIREFIGHT & APPLY</button>
+      </div>
+
+      <!-- TAB 3: HANDLING & CRASH -->
+      <div id="tab-rigger" class="tab-content">
+        <div class="form-grid">
+          <label>Vehicle <select id="rg-vehicle"></select></label>
+          <label>Maneuver Mod <input type="number" id="rg-maneuver" value="2" min="-4" max="10" /></label>
+          <label>Pilot/Drive Skill <input type="number" id="rg-skill" value="5" min="0" max="20" /></label>
+          <label>Control/Pool <input type="number" id="rg-pool" value="4" min="0" max="20" /></label>
+        </div>
+        <div class="btn-row">
+          <button id="btn-resolve-handling" class="btn btn-cyan">Handling Test (Auto-Crash)</button>
+          <button id="btn-force-crash" class="btn btn-red">Force Crash Test</button>
+        </div>
+      </div>
+
+      <!-- TAB 4: ANTI-VEHICLE GUNNERY -->
+      <div id="tab-av" class="tab-content">
+        <div class="form-grid">
+          <label>Target Vehicle <select id="av-target"></select></label>
+          <label>Net Hits <input type="number" id="av-hits" value="2" min="1" max="20" /></label>
+          <label>Weapon Code <input type="text" id="av-code" value="14D" /></label>
+          <label>Weapon Type
+            <select id="av-type">
+              <option value="small">Small Arms (Bounce if Pwr ≤ Armor)</option>
+              <option value="av">Anti-Vehicle / Heavy (Half Armor)</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-resolve-av" class="btn btn-red full-width">RESOLVE VEHICLE IMPACT</button>
+      </div>
+
+      <div class="log-header">
+        <span>SHARED MATRIX LOG</span>
+        <button id="btn-clear-log" class="btn-link">Clear</button>
+      </div>
+      <div id="combat-log" class="combat-log"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
