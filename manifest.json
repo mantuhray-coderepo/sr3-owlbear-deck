@@ -5,7 +5,7 @@
   "description": "Shadowrun 3rd Edition Initiative, Condition Monitor, Dice Roller, and Rigger/Vehicular Combat tracker with GM Lock, Player Ownership, and Token Context Menus.",
   "action": {
     "title": "SR3 Combat Deck",
-    "icon": "https://sr3-owlbear-deck.onrender.com/icon.svg",
+    "icon": "https://sr3-owlbear-deck.onrender.com/Shadowrun-logo.svg",
     "popover": "https://sr3-owlbear-deck.onrender.com/index.html",
     "height": 780,
     "width": 1120
