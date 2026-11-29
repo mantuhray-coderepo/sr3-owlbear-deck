@@ -23,24 +23,66 @@
     <div class="turn-controls">
       <div class="stat-pill">TURN <strong id="turn-num">1</strong></div>
       <div class="stat-pill">PASS <strong id="pass-num">1</strong></div>
-      <button id="btn-roll-init" class="btn btn-cyan" title="Roll Initiative for all">Roll Init</button>
-      <button id="btn-next-turn" class="btn btn-green">Next Turn</button>
-      <button id="btn-next-pass" class="btn btn-amber">Next Pass (-10)</button>
+      <button id="btn-roll-init" class="btn btn-cyan gm-only-action" title="Roll Initiative for all">Roll Init</button>
+      <button id="btn-next-turn" class="btn btn-green gm-only-action">Next Turn</button>
+      <button id="btn-next-pass" class="btn btn-amber gm-only-action">Next Pass (-10)</button>
     </div>
 
     <div class="quick-actions">
-      <button id="btn-import-selected" class="btn btn-outline" title="Import selected map tokens">+ Selected Tokens</button>
-      <button id="btn-add-actor" class="btn btn-outline">+ Runner/NPC</button>
-      <button id="btn-add-vehicle" class="btn btn-outline">+ Vehicle/Drone</button>
+      <button id="btn-gm-lock" class="btn btn-lock" title="Restrict edits to GM and assigned token owners">GM Lock: ON</button>
+      <button id="btn-ctx-toggle" class="btn btn-outline" title="Toggle right-click token menu in Owlbear">Ctx Menu: ON</button>
+      <button id="btn-import-selected" class="btn btn-outline gm-only-action" title="Import selected Character/Prop tokens">+ Selected</button>
+      <select id="preset-select" class="gm-only-input" title="Choose SR3 Archetype or Vehicle Preset">
+        <optgroup label="SR3 Archetypes">
+          <option value="actor:streetsam">Street Samurai</option>
+          <option value="actor:rigger">Rigger (VCR 2)</option>
+          <option value="actor:decker">Cyberdecker (MPCP 6)</option>
+          <option value="actor:mage">Combat Mage</option>
+          <option value="actor:sec">Corporate Sec</option>
+        </optgroup>
+        <optgroup label="Vehicles & Drones">
+          <option value="vehicle:westwind">Eurocar Westwind 2000</option>
+          <option value="vehicle:rotodrone">MCT-Nissan Roto-Drone</option>
+          <option value="vehicle:roadmaster">Ares Roadmaster</option>
+        </optgroup>
+      </select>
+      <button id="btn-add-preset" class="btn btn-outline gm-only-action" title="Deploy selected SR3 preset">+ Preset</button>
+      <button id="btn-add-actor" class="btn btn-outline gm-only-action">+ Runner</button>
+      <button id="btn-add-vehicle" class="btn btn-outline gm-only-action">+ Vehicle</button>
+      <button id="btn-export-json" class="btn btn-outline" title="Download encounter snapshot as JSON">Export JSON</button>
+      <button id="btn-import-json" class="btn-outline gm-only-action" title="Load encounter snapshot from JSON">Import JSON</button>
+      <input type="file" id="file-import-json" accept="application/json,.json" class="hidden" />
     </div>
   </header>
 
   <main class="workspace">
-    <!-- LEFT: PERSONNEL & RIGGERS -->
+    <!-- LEFT: PERSONNEL, RIGGERS, DECKERS & MAGES -->
     <section class="panel">
       <div class="panel-header">
-        <h2>PERSONNEL & RIGGERS</h2>
+        <h2>PERSONNEL & OPERATIVES</h2>
         <span class="sub" id="actor-count">0 Active</span>
+      </div>
+      <div class="stats-row" style="padding: 6px 10px; border-bottom: 1px solid var(--border); gap: 6px; flex-wrap: wrap;">
+        <select id="enh-target" class="gm-only-input" title="Target Runner/NPC for Patch, Drug, or Spell"></select>
+        <select id="enh-preset" class="gm-only-input" title="SR3 Stimulant Patch, Drug, or Magical Enhancement">
+          <optgroup label="Stimulant Patches">
+            <option value="stim3">Stim Patch R3 (+3 Stun Heal, -1 TN/1h)</option>
+            <option value="stim6">Stim Patch R6 (+6 Stun Heal, -2 TN/1h)</option>
+          </optgroup>
+          <optgroup label="SR3 Street & Combat Drugs">
+            <option value="jazz">Jazz (+2 Reac, +1 Init Die, +2 Pool)</option>
+            <option value="kamikaze">Kamikaze (+1 Reac, +1 Init Die, +2 Body, +2 Str/Imp)</option>
+            <option value="cram">Cram (+1 Reac, +1 Init Die, +2 Pool)</option>
+            <option value="psyche">Psyche (+2 Will/Int/Cha/Log, +2 Pool)</option>
+          </optgroup>
+          <optgroup label="Magical Enhancements">
+            <option value="inc_reflex_1">Increase Reflexes I (+1 Reac, +1 Init Die)</option>
+            <option value="inc_reflex_2">Increase Reflexes II (+2 Reac, +2 Init Die)</option>
+            <option value="armor_spell_4">Sustained Armor Spell (+4 Ballistic/Impact)</option>
+            <option value="focus_combat_2">Combat/Sustaining Focus (+2 Pool)</option>
+          </optgroup>
+        </select>
+        <button id="btn-apply-enh" class="btn btn-outline gm-only-action" title="Apply selected patch, drug, or enhancement">Apply</button>
       </div>
       <div id="actors-list" class="scroll-list"></div>
     </section>
@@ -50,13 +92,13 @@
       <div class="panel-header">
         <h2>VEHICLES & CHASE TELEMETRY</h2>
         <div class="env-controls">
-          <select id="env-terrain" title="Chase Terrain">
+          <select id="env-terrain" class="gm-only-input" title="Chase Terrain">
             <option value="0">Open Road (+0)</option>
             <option value="1">City Traffic (+1)</option>
             <option value="2">Off-Road / Alley (+2)</option>
             <option value="4">Extreme / Rubble (+4)</option>
           </select>
-          <select id="env-weather" title="Weather/Visibility">
+          <select id="env-weather" class="gm-only-input" title="Weather/Visibility">
             <option value="0">Clear (+0)</option>
             <option value="1">Rain / Dusk (+1)</option>
             <option value="2">Heavy Storm / Fog (+2)</option>
@@ -71,6 +113,8 @@
       <div class="tabs">
         <button class="tab active" data-tab="dice">Rule of 6</button>
         <button class="tab" data-tab="combat">Firefight</button>
+        <button class="tab" data-tab="matrix">Matrix</button>
+        <button class="tab" data-tab="astral">Astral</button>
         <button class="tab" data-tab="rigger">Handling/Crash</button>
         <button class="tab" data-tab="av">Anti-Vehicle</button>
       </div>
@@ -99,7 +143,85 @@
         <button id="btn-resolve-ff" class="btn btn-amber full-width">RESOLVE FIREFIGHT & APPLY</button>
       </div>
 
-      <!-- TAB 3: HANDLING & CRASH -->
+      <!-- TAB 3: MATRIX COMBAT & DRUG ADDICTION ROLLER -->
+      <div id="tab-matrix" class="tab-content">
+        <div class="form-grid">
+          <label>Decker / IC <select id="mx-attacker"></select></label>
+          <label>Target Persona/IC <select id="mx-defender"></select></label>
+          <label>Attack Dice <input type="number" id="mx-atk-dice" value="6" min="1" max="40" /></label>
+          <label>Target TN <input type="number" id="mx-atk-tn" value="4" min="2" max="30" /></label>
+          <label>IC/Persona Resist <input type="number" id="mx-def-dice" value="4" min="0" max="40" /></label>
+          <label>Matrix Dmg Code <input type="text" id="mx-dmg" value="8M" placeholder="e.g. 8M" /></label>
+          <label>Damage Track
+            <select id="mx-track">
+              <option value="stun">Stun (Persona / Black IC Stun)</option>
+              <option value="phys">Physical (Black IC / Dump-Shock)</option>
+            </select>
+          </label>
+          <label>Black IC / Dump-Shock
+            <select id="mx-feedback">
+              <option value="none">Standard / No Feedback</option>
+              <option value="black_stun">Black IC Stun (+3S on Hit)</option>
+              <option value="black_phys">Black IC Lethal (+3P on Hit)</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-resolve-mx" class="btn btn-cyan full-width">RESOLVE MATRIX ATTACK</button>
+
+        <div class="log-header" style="margin-top: 10px;">
+          <span>DRUG ADDICTION / OVERDOSE ROLLER (BOD+WIL)</span>
+        </div>
+        <div class="form-grid">
+          <label>Subject <select id="drug-target"></select></label>
+          <label>Substance <input type="text" id="drug-name" value="Cram / Stim" /></label>
+          <label>Addiction TN <input type="number" id="drug-tn" value="4" min="2" max="20" /></label>
+          <label>Overdose/Toxin <input type="text" id="drug-code" value="6M" placeholder="e.g. 6M" /></label>
+        </div>
+        <button id="btn-roll-drug" class="btn btn-amber full-width">ROLL ADDICTION & TOXIN RESIST</button>
+      </div>
+
+      <!-- TAB 4: ASTRAL COMBAT & SPELL DRAIN ROLLER -->
+      <div id="tab-astral" class="tab-content">
+        <div class="form-grid">
+          <label>Astral Combatant <select id="as-attacker"></select></label>
+          <label>Astral / Dual Target <select id="as-defender"></select></label>
+          <label>Astral/Sorcery Dice <input type="number" id="as-atk-dice" value="6" min="1" max="40" /></label>
+          <label>Astral TN <input type="number" id="as-atk-tn" value="4" min="2" max="30" /></label>
+          <label>Target Astral Dice <input type="number" id="as-def-dice" value="4" min="0" max="40" /></label>
+          <label>Astral Base Dmg <input type="text" id="as-dmg" value="7M" placeholder="e.g. 7M" /></label>
+          <label>Astral Damage Type
+            <select id="as-track">
+              <option value="stun">Astral Stun (Projected / Spirit Stun)</option>
+              <option value="phys">Astral Physical (Dual / Mana Lethal)</option>
+            </select>
+          </label>
+          <label>Target Plane
+            <select id="as-plane">
+              <option value="astral">Astral Plane</option>
+              <option value="dual">Dual-Natured / Physical Link</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-resolve-as" class="btn btn-amber full-width">RESOLVE ASTRAL COMBAT</button>
+
+        <div class="log-header" style="margin-top: 10px;">
+          <span>SPELL DRAIN RESISTANCE ROLLER (WIL)</span>
+        </div>
+        <div class="form-grid">
+          <label>Spellcaster <select id="drain-caster"></select></label>
+          <label>Drain TN <input type="number" id="drain-tn" value="4" min="2" max="20" /></label>
+          <label>Drain Code <input type="text" id="drain-code" value="6M" placeholder="e.g. 6M" /></label>
+          <label>Drain Track
+            <select id="drain-track">
+              <option value="stun">Stun Drain</option>
+              <option value="phys">Physical Drain</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-roll-drain" class="btn btn-cyan full-width">ROLL SPELL DRAIN RESISTANCE</button>
+      </div>
+
+      <!-- TAB 5: HANDLING & CRASH -->
       <div id="tab-rigger" class="tab-content">
         <div class="form-grid">
           <label>Vehicle <select id="rg-vehicle"></select></label>
@@ -113,7 +235,7 @@
         </div>
       </div>
 
-      <!-- TAB 4: ANTI-VEHICLE GUNNERY -->
+      <!-- TAB 6: ANTI-VEHICLE GUNNERY -->
       <div id="tab-av" class="tab-content">
         <div class="form-grid">
           <label>Target Vehicle <select id="av-target"></select></label>
@@ -131,11 +253,77 @@
 
       <div class="log-header">
         <span>SHARED MATRIX LOG</span>
-        <button id="btn-clear-log" class="btn-link">Clear</button>
+        <button id="btn-clear-log" class="btn-link gm-only-action">Clear</button>
       </div>
       <div id="combat-log" class="combat-log"></div>
     </section>
   </main>
+
+  <!-- PROPERTY CONFIGURATION MODAL -->
+  <div id="config-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">CONFIGURE ENTITY</h3>
+        <button id="btn-close-modal" class="btn-link">✕</button>
+      </div>
+      <form id="config-form" class="modal-body">
+        <input type="hidden" id="cfg-id" />
+        <input type="hidden" id="cfg-kind" />
+
+        <div class="form-grid">
+          <label>Name <input type="text" id="cfg-name" required /></label>
+          <label>Assigned Player Owner
+            <select id="cfg-owner"></select>
+          </label>
+        </div>
+
+        <!-- MAP TOKEN BINDING BAR -->
+        <div class="stats-row" style="margin-top:8px; justify-content:space-between; background:#0b0f14; border:1px solid var(--border); padding:6px 8px; border-radius:4px;">
+          <span>Map Token: <strong id="cfg-token-status">Unlinked</strong></span>
+          <div style="display:flex; gap:4px;">
+            <button type="button" id="btn-rebind-token" class="btn btn-outline" title="Bind to currently selected map token">Rebind Selected Token</button>
+            <button type="button" id="btn-unlink-token" class="btn btn-outline" title="Detach map token">Unlink</button>
+          </div>
+        </div>
+
+        <!-- ACTOR FIELDS -->
+        <div id="cfg-actor-fields" class="form-grid" style="margin-top:8px;">
+          <label>Reaction <input type="number" id="cfg-reaction" min="1" max="30" /></label>
+          <label>Initiative Dice <input type="number" id="cfg-initDice" min="1" max="10" /></label>
+          <label>Body <input type="number" id="cfg-body" min="1" max="30" /></label>
+          <label>Willpower <input type="number" id="cfg-willpower" min="1" max="30" /></label>
+          <label>MPCP / Matrix Rating <input type="number" id="cfg-mpcp" min="0" max="20" /></label>
+          <label>VCR Rating (0-3) <input type="number" id="cfg-vcr" min="0" max="5" /></label>
+          <label>Ballistic Armor <input type="number" id="cfg-ballistic" min="0" max="30" /></label>
+          <label>Impact Armor <input type="number" id="cfg-impact" min="0" max="30" /></label>
+          <label>Combat Pool (Max) <input type="number" id="cfg-combatPool" min="0" max="30" /></label>
+          <label>Control Pool (Max) <input type="number" id="cfg-controlPool" min="0" max="30" /></label>
+        </div>
+
+        <!-- VEHICLE FIELDS -->
+        <div id="cfg-vehicle-fields" class="form-grid hidden" style="margin-top:8px;">
+          <label>Base Handling <input type="number" id="cfg-handling" min="1" max="20" /></label>
+          <label>Vehicle Body <input type="number" id="cfg-vehBody" min="1" max="30" /></label>
+          <label>Vehicle Armor <input type="number" id="cfg-vehArmor" min="0" max="30" /></label>
+          <label>Current Speed <input type="number" id="cfg-speed" min="0" max="500" /></label>
+          <label>Pilot Rating <input type="number" id="cfg-pilot" min="0" max="10" /></label>
+          <label>Control Mode
+            <select id="cfg-mode">
+              <option value="MANUAL">Manual</option>
+              <option value="REMOTE">Remote</option>
+              <option value="VCR">VCR Jumped-In</option>
+              <option value="PILOT">Autopilot</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-delete-entity" class="btn btn-red">Remove from Tracker</button>
+          <button type="submit" class="btn btn-cyan">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <script type="module" src="./app.js"></script>
 </body>
