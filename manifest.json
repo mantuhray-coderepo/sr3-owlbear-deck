@@ -2,7 +2,7 @@
   "name": "SR3 Tactical & Vehicular Deck",
   "version": "1.1.0",
   "manifest_version": 1,
-  "description": "Shadowrun 3rd Edition Initiative, Condition Monitor, Dice Roller, and Rigger/Vehicular Combat tracker with GM Lock, Player Ownership, and Token Context Menus.",
+  "description": "Shadowrun 3rd Edition Combat Tracker",
   "action": {
     "title": "SR3 Combat Deck",
     "icon": "https://sr3-owlbear-deck.onrender.com/Shadowrun-logo.svg",
