@@ -6,7 +6,7 @@
   "action": {
     "title": "SR3 Combat Deck",
     "icon": "https://api.iconify.design/mdi:dice-d6.svg?color=%2300f3ff",
-    "popover": "index.html",
+    "popover": "./index.html",
     "height": 760,
     "width": 1080
   }
