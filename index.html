@@ -33,6 +33,7 @@
     <button class="tab main-tab active" data-main-tab="initiative">Initiative</button>
     <button class="tab main-tab" data-main-tab="combat">Combat & Magic</button>
     <button class="tab main-tab" data-main-tab="roster">Roster & Setup</button>
+    <button class="tab main-tab" data-main-tab="gm-screen">GM Screen</button>
   </nav>
 
   <main class="workspace single-pane">
@@ -232,7 +233,7 @@
           </select>
           <button id="btn-add-preset" class="btn btn-outline gm-only-action">+ Preset</button>
           <button id="btn-add-actor" class="btn btn-outline gm-only-action">+ Runner</button>
-          <button id="btn-add-vehicle" class="btn btn-outline gm-only-action">+ Vehicle</button>
+          <button id="btn-add-vehicle" class="btn-outline gm-only-action">+ Vehicle</button>
         </div>
 
         <div class="btn-row">
@@ -260,12 +261,85 @@
 
         <div class="btn-row">
           <button id="btn-export-json" class="btn btn-outline">Export JSON</button>
-          <button id="btn-import-json" class="btn btn-outline gm-only-action">Import JSON</button>
+          <button id="btn-import-json" class="btn-outline gm-only-action">Import JSON</button>
           <input type="file" id="file-import-json" accept="application/json,.json" class="hidden" />
         </div>
       </div>
 
       <div id="roster-list" class="scroll-list"></div>
+    </section>
+
+    <!-- TAB 4: SR3 QUICK REFERENCE GM SCREEN -->
+    <section id="main-tab-gm-screen" class="panel main-tab-content">
+      <div class="panel-header">
+        <h2>SR3 // GM SCREEN REFERENCE</h2>
+        <span class="sub">Tables & Modifiers</span>
+      </div>
+
+      <div class="scroll-list" id="gm-screen-content" style="display:flex; flex-direction:column; gap:8px;">
+        <div class="card">
+          <div class="card-top"><div class="card-title"><strong>ACTION ECONOMY (PER PASS)</strong></div></div>
+          <div class="stats-row" style="flex-direction:column; align-items:flex-start; gap:3px;">
+            <span><strong>Free (F):</strong> Drop item, speak briefly, glance, call shot / split pool.</span>
+            <span><strong>Simple (S1 / S2):</strong> Draw weapon, reload/eject clip, change mode, stand/prone, take cover. (2 Simple = 1 Complex)</span>
+            <span><strong>Complex (C):</strong> Fire weapon (1+ shots/burst), melee attack, cast spell, sprint, full Matrix/rigger action.</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top"><div class="card-title"><strong>WOUND & DAMAGE MODIFIERS</strong></div></div>
+          <div class="stats-row" style="flex-direction:column; align-items:flex-start; gap:3px;">
+            <span><strong>1–2 Boxes (Light):</strong> +1 TN, -1 Init</span>
+            <span><strong>3–5 Boxes (Moderate):</strong> +2 TN, -2 Init</span>
+            <span><strong>6–9 Boxes (Serious):</strong> +3 TN, -3 Init</span>
+            <span><strong>10 Boxes (Deadly):</strong> Incapacitated / Knockout; Stun overflows into Physical (2S = 1P)</span>
+            <span><strong>Staging:</strong> Every <strong>2 net successes</strong> on attack raises Damage Level (+1); every <strong>2 resistance successes</strong> lowers Damage Level (-1).</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top"><div class="card-title"><strong>RANGED & COMBAT TN MODIFIERS</strong></div></div>
+          <div class="stats-row" style="flex-direction:column; align-items:flex-start; gap:3px;">
+            <span><strong>Base Ranged Range TNs:</strong> Short 4 · Medium 5 · Long 6 · Extreme 8</span>
+            <span><strong>Target Movement:</strong> Running +1 · Sprinting +2 · High-speed vehicle +2 to +4</span>
+            <span><strong>Attacker Movement:</strong> Walking +1 · Running +2 (no recoil comp) · Firing from moving vehicle +2</span>
+            <span><strong>Recoil:</strong> +1 TN per uncompensated recoil box after first shot</span>
+            <span><strong>Laser Sight:</strong> -1 TN (Short/Medium, non-smartlink) · <strong>Smartlink:</strong> -2 TN</span>
+            <span><strong>Called Shot:</strong> +4 TN (or +2 specific/armor bypass per SR3 rules)</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top"><div class="card-title"><strong>COVER, VISIBILITY & SURPRISE</strong></div></div>
+          <div class="stats-row" style="flex-direction:column; align-items:flex-start; gap:3px;">
+            <span><strong>Partial Cover (¼ to ½):</strong> +2 TN to hit target; +2 to +4 Armor barrier bonus</span>
+            <span><strong>¾ Cover:</strong> +4 TN to hit target; heavy barrier armor</span>
+            <span><strong>Light Fog / Smoke / Mist:</strong> +1 to +2 TN · <strong>Heavy:</strong> +4 TN (thermal/flare counters)</span>
+            <span><strong>Glare / Darkness:</strong> +2 to +6 TN depending on vision cyber/magic</span>
+            <span><strong>Surprise:</strong> Surprised targets lose actions/initiative until reaction/perception check; attackers get +4 dice/advantage.</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top"><div class="card-title"><strong>VEHICLE, RIGGING & CHASE MODIFIERS</strong></div></div>
+          <div class="stats-row" style="flex-direction:column; align-items:flex-start; gap:3px;">
+            <span><strong>Handling TN Base:</strong> Vehicle Handling + Terrain + Weather + Speed/30 + Damage/Driver Mods - VCR</span>
+            <span><strong>Speed Mod:</strong> +1 TN per full 30 mph/kph bracket (per deck speed scale)</span>
+            <span><strong>VCR Jumped-In:</strong> +2×VCR to Reaction, +VCR Init Dice, -VCR to Handling TN; Crash at 10 boxes risks Dump-Shock</span>
+            <span><strong>Small Arms vs Vehicles:</strong> Power ≤ Vehicle Armor bounces; Anti-Vehicle halves effective Armor</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-top"><div class="card-title"><strong>MAGIC, DRAIN, MATRIX & DRUGS</strong></div></div>
+          <div class="stats-row" style="flex-direction:column; align-items:flex-start; gap:3px;">
+            <span><strong>Spell Drain:</strong> Resist with Willpower (or Magic/Force pool per spell); net Drain hits stage up/down by 2 successes</span>
+            <span><strong>Astral Combat:</strong> Uses Astral Combat skill + Willpower vs target's Willpower; dual-natured targets exist on both planes</span>
+            <span><strong>Matrix Combat:</strong> Attack vs target/IC defense; resist with MPCP/Rating; Black IC deals Stun or Physical feedback</span>
+            <span><strong>Drugs / Toxins:</strong> Resist with Body + Willpower (plus toxin resistance); 0 successes flags Addiction / Overdose check</span>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -291,7 +365,7 @@
           <span>Map Token: <strong id="cfg-token-status">Unlinked</strong></span>
           <div style="display:flex; gap:4px;">
             <button type="button" id="btn-rebind-token" class="btn btn-outline">Rebind Token</button>
-            <button type="button" id="btn-unlink-token" class="btn-outline btn">Unlink</button>
+            <button type="button" id="btn-unlink-token" class="btn btn-outline btn">Unlink</button>
           </div>
         </div>
 
