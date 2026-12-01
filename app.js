@@ -89,6 +89,24 @@ function getActorEnhancements(actor) {
   return Array.isArray(actor.enhancements) ? actor.enhancements : [];
 }
 
+function createDefaultActions() {
+  return { free: false, s1: false, s2: false, complex: false };
+}
+
+function normalizeActions(actions) {
+  return {
+    free: Boolean(actions?.free),
+    s1: Boolean(actions?.s1),
+    s2: Boolean(actions?.s2),
+    complex: Boolean(actions?.complex)
+  };
+}
+
+function resetPassActions() {
+  state.actors.forEach(a => { a.actions = createDefaultActions(); });
+  state.vehicles.forEach(v => { v.actions = createDefaultActions(); });
+}
+
 function getEffectiveActorStats(actor) {
   const enhs = getActorEnhancements(actor);
   let reac = actor.reaction;
@@ -218,8 +236,17 @@ async function importEncounterJson(file) {
       pass: Number.isFinite(Number(incoming.pass)) ? Math.max(1, parseInt(incoming.pass, 10)) : 1,
       terrain: Number.isFinite(Number(incoming.terrain)) ? parseInt(incoming.terrain, 10) : 0,
       weather: Number.isFinite(Number(incoming.weather)) ? parseInt(incoming.weather, 10) : 0,
-      actors: incoming.actors.map(a => ({ ...createDefaultActor(a.name), ...a, enhancements: Array.isArray(a.enhancements) ? a.enhancements : [] })),
-      vehicles: incoming.vehicles,
+      actors: incoming.actors.map(a => ({
+        ...createDefaultActor(a.name),
+        ...a,
+        enhancements: Array.isArray(a.enhancements) ? a.enhancements : [],
+        actions: normalizeActions(a.actions)
+      })),
+      vehicles: incoming.vehicles.map(v => ({
+        ...createDefaultVehicle(v.name),
+        ...v,
+        actions: normalizeActions(v.actions)
+      })),
       logs: Array.isArray(incoming.logs) ? incoming.logs : []
     };
 
@@ -434,7 +461,8 @@ function createDefaultActor(name, tokenId = "", ownerPlayerId = "") {
     stun: 0,
     phys: 0,
     currentInit: 0,
-    enhancements: []
+    enhancements: [],
+    actions: createDefaultActions()
   };
 }
 
@@ -452,7 +480,8 @@ function createDefaultVehicle(name, tokenId = "", ownerPlayerId = "") {
     driverId: "",
     mode: "MANUAL",
     damage: 0,
-    currentInit: 0
+    currentInit: 0,
+    actions: createDefaultActions()
   };
 }
 
@@ -623,6 +652,7 @@ function rollAllInitiative() {
   if (!isGM() && state.gmLocked) return;
   state.turn = 1;
   state.pass = 1;
+  resetPassActions();
 
   state.actors.forEach(actor => {
     const eff = getEffectiveActorStats(actor);
@@ -654,6 +684,7 @@ function rollAllInitiative() {
 function nextPass() {
   if (!isGM() && state.gmLocked) return;
   state.pass += 1;
+  resetPassActions();
   state.actors.forEach(a => { a.currentInit = Math.max(0, a.currentInit - 10); });
   state.vehicles.forEach(v => { v.currentInit = Math.max(0, v.currentInit - 10); });
   const stillActing = state.actors.some(a => a.currentInit > 0) || state.vehicles.some(v => v.currentInit > 0);
@@ -1306,6 +1337,36 @@ function renderVehicleCard(veh, { allowRemove = false } = {}) {
   `;
 }
 
+function renderActionEconomyBoxes(entry) {
+  const act = normalizeActions(entry.actions);
+  const canToggle = entry.editable;
+  const dis = !canToggle ? "disabled" : "";
+
+  const boxStyle = "display:inline-flex; align-items:center; gap:2px; font-size:10px; padding:1px 4px; border:1px solid var(--border); border-radius:3px; background:rgba(0,0,0,0.25); cursor:pointer; user-select:none;";
+  const inputStyle = "margin:0; width:12px; height:12px; cursor:pointer;";
+
+  return `
+    <div class="action-economy-row" style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-top:4px;">
+      <label style="${boxStyle}" title="Free Action (1 per pass)">
+        <input type="checkbox" style="${inputStyle}" ${act.free ? "checked" : ""} ${dis} onchange="window.toggleAction('${entry.kind}', '${entry.id}', 'free', this.checked)" />
+        <span>F</span>
+      </label>
+      <label style="${boxStyle}" title="Simple Action 1">
+        <input type="checkbox" style="${inputStyle}" ${act.s1 ? "checked" : ""} ${dis} onchange="window.toggleAction('${entry.kind}', '${entry.id}', 's1', this.checked)" />
+        <span>S1</span>
+      </label>
+      <label style="${boxStyle}" title="Simple Action 2">
+        <input type="checkbox" style="${inputStyle}" ${act.s2 ? "checked" : ""} ${dis} onchange="window.toggleAction('${entry.kind}', '${entry.id}', 's2', this.checked)" />
+        <span>S2</span>
+      </label>
+      <label style="${boxStyle}" title="Complex Action (1 per pass)">
+        <input type="checkbox" style="${inputStyle}" ${act.complex ? "checked" : ""} ${dis} onchange="window.toggleAction('${entry.kind}', '${entry.id}', 'complex', this.checked)" />
+        <span>C</span>
+      </label>
+    </div>
+  `;
+}
+
 // --- RENDER UI ---
 function render() {
   document.getElementById("turn-num").textContent = state.turn;
@@ -1331,23 +1392,29 @@ function render() {
   const ladder = [
     ...state.actors.map(a => ({
       id: a.id,
+      kind: "actor",
+      roleLabel: "Runner/NPC",
       name: a.name,
-      kind: "Runner/NPC",
       init: a.currentInit,
       inc: a.phys >= 10 || a.stun >= 10,
       mine: isOwnedByMe(a),
+      editable: canEditEntity(a),
       owner: getPlayerName(a.ownerPlayerId),
-      tokenId: a.tokenId
+      tokenId: a.tokenId,
+      actions: a.actions
     })),
     ...state.vehicles.map(v => ({
       id: v.id,
+      kind: "vehicle",
+      roleLabel: "Vehicle",
       name: v.name,
-      kind: "Vehicle",
       init: v.currentInit,
       inc: v.damage >= 10,
       mine: isOwnedByMe(v),
+      editable: canEditEntity(v),
       owner: getPlayerName(v.ownerPlayerId),
-      tokenId: v.tokenId
+      tokenId: v.tokenId,
+      actions: v.actions
     }))
   ].sort((a, b) => b.init - a.init);
 
@@ -1358,13 +1425,14 @@ function render() {
           <div class="card-title">
             <span class="init-badge">${entry.init}</span>
             <span>#${idx + 1} ${entry.name}</span>
-            <span class="owner-tag">${entry.kind}</span>
+            <span class="owner-tag">${entry.roleLabel}</span>
             ${entry.owner ? `<span class="owner-tag">${entry.owner}</span>` : ""}
           </div>
           <div class="card-actions">
             ${entry.tokenId ? `<button class="btn-link" title="Focus Token" onclick="window.focusToken('${entry.tokenId}', '${entry.name.replace(/'/g, "\\'")}')">⌖</button>` : ""}
           </div>
         </div>
+        ${renderActionEconomyBoxes(entry)}
       </div>
     `).join("")
     : `<div class="log-entry">No combatants in initiative order.</div>`;
@@ -1424,6 +1492,19 @@ function renderBoxes(id, type, currentVal, activeClass, editable) {
 // --- WINDOW HOOKS ---
 window.focusToken = (tokenId, labelName) => focusLinkedToken(tokenId, labelName);
 window.openConfig = (kind, id) => openConfigModal(kind, id);
+
+window.toggleAction = (kind, id, slot, checked) => {
+  const validSlots = ["free", "s1", "s2", "complex"];
+  if (!validSlots.includes(slot)) return;
+  const entity = kind === "vehicle"
+    ? state.vehicles.find(v => v.id === id)
+    : state.actors.find(a => a.id === id);
+  if (!entity || !canEditEntity(entity)) return;
+
+  entity.actions = normalizeActions(entity.actions);
+  entity.actions[slot] = Boolean(checked);
+  pushState();
+};
 
 window.removeEnhancement = (actorId, enhId) => {
   const actor = state.actors.find(a => a.id === actorId);
