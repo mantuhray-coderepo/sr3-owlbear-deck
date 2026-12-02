@@ -2,28 +2,9 @@ import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/con
 import { getWoundModifier } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 
-export function getInitiativeProfile(entity) {
-  if (entity.type === ENTITY_TYPES.VEHICLE) {
-    const pilot = Number(entity.vehicle?.pilot) || Number(entity.vehicle?.autonav) || 1;
-    return { base: pilot, dice: 1 };
-  }
-  if (entity.type === ENTITY_TYPES.IC) {
-    const rating = Number(entity.ic?.rating) || 1;
-    return { base: rating, dice: 2 };
-  }
-  if (entity.type === ENTITY_TYPES.MATRIX) {
-    const i = Number(entity.attributes?.intelligence) || 1;
-    const resp = Number(entity.deck?.responseIncrease) || 0;
-    return { base: i + resp * 2, dice: 1 + resp };
-  }
-
-  const derived = computeDerivedStats(entity);
-  return {
-    base: derived.reaction,
-    dice: derived.initiativeDice
-  };
-}
-
+/**
+ * Calculates ongoing SR3 Initiative penalties from Physical wounds, Stun wounds, and sustained spells.
+ */
 export function getInitiativePenalty(entity) {
   const physBoxes = Number(entity.condition?.physical) || 0;
   const stunBoxes = Number(entity.condition?.stun) || 0;
@@ -31,16 +12,28 @@ export function getInitiativePenalty(entity) {
   const stunMod = getWoundModifier(stunBoxes);
 
   if (physMod === null || stunMod === null) {
-    return { incapacitated: true, penalty: 999, woundPenalty: 0, sustainPenalty: 0 };
+    return {
+      incapacitated: true,
+      penalty: 999,
+      physWoundPenalty: 0,
+      stunWoundPenalty: 0,
+      woundPenalty: 0,
+      sustainPenalty: 0,
+      tempInitMod: 0
+    };
   }
 
-  const woundPenalty = physMod + stunMod;
+  const physWoundPenalty = physMod;
+  const stunWoundPenalty = stunMod;
+  const woundPenalty = physWoundPenalty + stunWoundPenalty;
   const sustainedCount = Number(entity.sustainedSpells) || 0;
   const sustainPenalty = sustainedCount * 2;
   const tempInitMod = Number(entity.tempInitMod) || 0;
 
   return {
     incapacitated: false,
+    physWoundPenalty,
+    stunWoundPenalty,
     woundPenalty,
     sustainPenalty,
     tempInitMod,
@@ -48,6 +41,54 @@ export function getInitiativePenalty(entity) {
   };
 }
 
+export function getInitiativeProfile(entity) {
+  const modInfo = getInitiativePenalty(entity);
+
+  if (entity.type === ENTITY_TYPES.VEHICLE) {
+    const pilot = Number(entity.vehicle?.pilot) || Number(entity.vehicle?.autonav) || 1;
+    return {
+      base: pilot,
+      effectiveBase: Math.max(0, pilot - (modInfo.incapacitated ? 0 : modInfo.penalty)),
+      dice: 1,
+      modInfo
+    };
+  }
+  if (entity.type === ENTITY_TYPES.IC) {
+    const rating = Number(entity.ic?.rating) || 1;
+    return {
+      base: rating,
+      effectiveBase: Math.max(0, rating - (modInfo.incapacitated ? 0 : modInfo.penalty)),
+      dice: 2,
+      modInfo
+    };
+  }
+  if (entity.type === ENTITY_TYPES.MATRIX) {
+    const i = Number(entity.attributes?.intelligence) || 1;
+    const resp = Number(entity.deck?.responseIncrease) || 0;
+    const base = i + resp * 2;
+    return {
+      base,
+      effectiveBase: Math.max(0, base - (modInfo.incapacitated ? 0 : modInfo.penalty)),
+      dice: 1 + resp,
+      modInfo
+    };
+  }
+
+  const derived = computeDerivedStats(entity);
+  return {
+    base: derived.reaction,
+    effectiveBase: Math.max(0, derived.reaction - (modInfo.incapacitated ? 0 : modInfo.penalty)),
+    dice: derived.initiativeDice,
+    modInfo
+  };
+}
+
+/**
+ * Returns the combatant's current effective Initiative Score for Pass 1,
+ * and remaining score for the given pass number (1-indexed).
+ * Accounts for penalties already deducted at roll time (rolledPenalty) plus any
+ * new Physical/Stun wounds or sustained spells acquired mid-turn.
+ */
 export function getEffectiveInitiative(entity, pass = 1) {
   const rawRollTotal = Number(entity.initiativeScore) || 0;
   const modInfo = getInitiativePenalty(entity);
@@ -61,7 +102,9 @@ export function getEffectiveInitiative(entity, pass = 1) {
     };
   }
 
-  const baseTotal = Math.max(0, rawRollTotal - modInfo.penalty);
+  const alreadyApplied = Number(entity.rolledPenalty) || 0;
+  const deltaPenalty = modInfo.penalty - alreadyApplied;
+  const baseTotal = Math.max(0, rawRollTotal - deltaPenalty);
   const passScore = baseTotal - (pass - 1) * 10;
 
   return {
@@ -92,8 +135,8 @@ export function buildInitiativeOrder(entities, pass = 1) {
     if (b._eff.passScore !== a._eff.passScore) {
       return b._eff.passScore - a._eff.passScore;
     }
-    if (b._profile.base !== a._profile.base) {
-      return b._profile.base - a._profile.base;
+    if (b._profile.effectiveBase !== a._profile.effectiveBase) {
+      return b._profile.effectiveBase - a._profile.effectiveBase;
     }
     if (b._profile.dice !== a._profile.dice) {
       return b._profile.dice - a._profile.dice;
