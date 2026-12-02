@@ -1,24 +1,36 @@
 import {
   COMBAT_SUBTABS,
-  ENTITY_TYPE_LABELS
+  ENHANCEMENT_SOURCES,
+  ENHANCEMENT_SOURCE_LABELS,
+  ENTITY_TYPE_LABELS,
+  LIGHTING_LEVELS,
+  MOVEMENT_LABELS,
+  VISION_LABELS,
+  WEATHER_LEVELS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import {
   setState,
   toggleExpandedInitId
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import {
+  adjustCombatantPool,
   advanceCombatPhase,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
   resetCombatEncounter,
   rollInitiativeForEntities,
-  startNextCombatTurn
+  setActiveCombatant,
+  startNextCombatTurn,
+  updateSceneEnvironment
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
   buildInitiativeOrder,
   createEmptyActionEconomy
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
+import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
+import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
+import { createEnhancement } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -28,12 +40,44 @@ function escapeHtml(str) {
     .replace(/"/g, '"');
 }
 
+function renderConsumablePoolsStrip(entity, canControl) {
+  const derived = computeDerivedStats(entity);
+  const pools = derived.pools || {};
+  const poolOrder = [
+    { key: 'combat', label: 'Combat' },
+    { key: 'spell', label: 'Spell' },
+    { key: 'astral', label: 'Astral' },
+    { key: 'control', label: 'Control' },
+    { key: 'hacking', label: 'Hacking' }
+  ];
+
+  const activePools = poolOrder.filter((p) => pools[p.key] && pools[p.key].max > 0);
+  if (activePools.length === 0) return '';
+
+  return `
+    <div class="pool-strip">
+      ${activePools
+        .map((p) => {
+          const val = pools[p.key];
+          return `
+            <div class="pool-chip">
+              <span class="pool-chip-label">${p.label}:</span>
+              <button type="button" class="pool-mini-btn" data-pool-id="${escapeHtml(entity.id)}" data-pool-key="${p.key}" data-pool-delta="-1" ${!canControl || val.current <= 0 ? 'disabled' : ''}>-</button>
+              <span class="pool-chip-val ${val.current === 0 ? 'depleted' : ''}">${val.current}/${val.max}</span>
+              <button type="button" class="pool-mini-btn" data-pool-id="${escapeHtml(entity.id)}" data-pool-key="${p.key}" data-pool-delta="1" ${!canControl || val.current >= val.max ? 'disabled' : ''}>+</button>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
 function renderInitiativeSubTab(container, state) {
   const isGM = state.playerRole === 'GM';
   const encounter = getEncounterState(state);
   const allEntities = getAllSceneEntities(state);
 
-  // Filter visibility for players vs GM
   const visiblePool = isGM
     ? allEntities
     : allEntities.filter((e) => Boolean(e.isVisible) || (e.ownerId && e.ownerId === state.playerId));
@@ -55,17 +99,23 @@ function renderInitiativeSubTab(container, state) {
             const actions = c.actions || createEmptyActionEconomy();
             const simpleDisabled = actions.complex || !canControl;
             const complexDisabled = actions.simple1 || actions.simple2 || !canControl;
+            const mods = getCombatantModifierBreakdown(c, encounter.environment);
 
             const modBadges = [];
-            if (c._eff.woundPenalty > 0) {
-              modBadges.push(`<span class="badge" style="color: var(--accent-secondary);">Wound -${c._eff.woundPenalty}</span>`);
+            if (mods.woundTn > 0) {
+              modBadges.push(`<span class="badge" style="color: var(--accent-secondary);">Wound +${mods.woundTn}</span>`);
             }
-            if (c._eff.sustainPenalty > 0) {
-              modBadges.push(`<span class="badge" style="color: var(--accent-purple);">Sustain -${c._eff.sustainPenalty}</span>`);
+            if (mods.sustainTn > 0) {
+              modBadges.push(`<span class="badge" style="color: var(--accent-purple);">Sust +${mods.sustainTn}</span>`);
             }
-            if (c._eff.tempInitMod !== 0) {
-              const sign = c._eff.tempInitMod > 0 ? '+' : '';
-              modBadges.push(`<span class="badge">Mod ${sign}${c._eff.tempInitMod}</span>`);
+            if (mods.movementTn > 0) {
+              modBadges.push(`<span class="badge" style="color: var(--accent-amber);">Move +${mods.movementTn}</span>`);
+            }
+            if (mods.recoilTn > 0) {
+              modBadges.push(`<span class="badge" style="color: var(--accent-amber);">Rec +${mods.recoilTn}</span>`);
+            }
+            if (mods.env.totalVisualTn > 0) {
+              modBadges.push(`<span class="badge">Env +${mods.env.totalVisualTn}</span>`);
             }
 
             return `
@@ -89,9 +139,11 @@ function renderInitiativeSubTab(container, state) {
                            </button>`
                         : ''
                     }
-                    <span class="badge" title="Base Reaction + Init Dice">${c._profile.base}+${c._profile.dice}D6</span>
+                    <span class="badge" title="Effective Reaction + Initiative Dice">${c._profile.base}+${c._profile.dice}D6</span>
                   </div>
                 </div>
+
+                ${renderConsumablePoolsStrip(c, canControl)}
 
                 <div class="action-economy-strip">
                   <div class="action-check-group">
@@ -113,11 +165,18 @@ function renderInitiativeSubTab(container, state) {
                     </label>
                   </div>
 
-                  ${
-                    canControl
-                      ? `<button type="button" class="btn btn-sm" data-roll-single-init="${escapeHtml(c.id)}" title="Roll Initiative for ${escapeHtml(c.name)}">Roll Init</button>`
-                      : ''
-                  }
+                  <div style="display: flex; gap: 4px;">
+                    ${
+                      canControl
+                        ? `<button type="button" class="btn btn-sm" data-open-mods="${escapeHtml(c.id)}" title="Open Modifiers & Condition Monitor">Mods</button>`
+                        : ''
+                    }
+                    ${
+                      canControl
+                        ? `<button type="button" class="btn btn-sm" data-roll-single-init="${escapeHtml(c.id)}" title="Roll Initiative for ${escapeHtml(c.name)}">Roll Init</button>`
+                        : ''
+                    }
+                  </div>
                 </div>
 
                 ${
@@ -130,7 +189,7 @@ function renderInitiativeSubTab(container, state) {
                         <input type="number" class="form-control" data-field-id="${escapeHtml(c.id)}" data-field-name="initiativeScore" value="${c.initiativeScore || 0}" ${!canControl ? 'disabled' : ''} />
                       </div>
                       <div class="form-group">
-                        <label>Sustained Spells (-2 ea)</label>
+                        <label>Sustained Spells (+2 TN ea)</label>
                         <input type="number" min="0" max="10" class="form-control" data-field-id="${escapeHtml(c.id)}" data-field-name="sustainedSpells" value="${c.sustainedSpells || 0}" ${!canControl ? 'disabled' : ''} />
                       </div>
                       <div class="form-group">
@@ -140,13 +199,13 @@ function renderInitiativeSubTab(container, state) {
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
                       <span style="font-size: 11px; color: var(--text-muted);">
-                        Phys Boxes: ${c.condition?.physical || 0}/10 • Stun Boxes: ${c.condition?.stun || 0}/10
+                        Phys: ${c.condition?.physical || 0}/10 • Stun: ${c.condition?.stun || 0}/10
                       </span>
                       ${
                         isGM
                           ? `<div style="display: flex; gap: 6px;">
                               <button type="button" class="btn btn-sm" data-set-active="${escapeHtml(c.id)}">Set Active</button>
-                              <button type="button" class="btn btn-sm btn-danger" data-remove-init="${escapeHtml(c.id)}">Remove from Init</button>
+                              <button type="button" class="btn btn-sm btn-danger" data-remove-init="${escapeHtml(c.id)}">Remove</button>
                              </div>`
                           : ''
                       }
@@ -173,7 +232,7 @@ function renderInitiativeSubTab(container, state) {
         <div style="display: flex; flex-wrap: wrap; gap: 5px;">
           <button type="button" class="btn btn-sm btn-primary" id="btn-roll-all-init">Roll All Init</button>
           <button type="button" class="btn btn-sm btn-primary" id="btn-next-phase">Next Phase ▶</button>
-          <button type="button" class="btn btn-sm" id="btn-next-turn" title="Advance Combat Turn & Refresh Pools">New Turn</button>
+          <button type="button" class="btn btn-sm" id="btn-next-turn" title="Advance Combat Turn & Refresh All Pools">New Turn</button>
           <button type="button" class="btn btn-sm btn-danger" id="btn-reset-combat" title="Reset to Turn 1, Pass 1">Reset</button>
         </div>
       `
@@ -205,7 +264,6 @@ function renderInitiativeSubTab(container, state) {
     </div>
   `;
 
-  // GM Turn/Pass controls
   container.querySelector('#btn-roll-all-init')?.addEventListener('click', async () => {
     await rollInitiativeForEntities(null);
   });
@@ -231,14 +289,12 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
-  // Card expand/collapse
   container.querySelectorAll('[data-init-expand]').forEach((el) => {
     el.addEventListener('click', () => {
       toggleExpandedInitId(el.dataset.initExpand);
     });
   });
 
-  // Visibility toggle on initiative card
   container.querySelectorAll('[data-init-vis]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -246,7 +302,29 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
-  // Single combatant initiative roll
+  // Consumable pool +/- controls
+  container.querySelectorAll('[data-pool-id]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await adjustCombatantPool(
+        btn.dataset.poolId,
+        btn.dataset.poolKey,
+        Number(btn.dataset.poolDelta)
+      );
+    });
+  });
+
+  // Jump straight to Modifiers sub-tab for this combatant
+  container.querySelectorAll('[data-open-mods]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setState({
+        combatSubTab: COMBAT_SUBTABS.MODIFIERS,
+        selectedCombatantId: btn.dataset.openMods
+      });
+    });
+  });
+
   container.querySelectorAll('[data-roll-single-init]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -254,7 +332,6 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
-  // Action economy checkboxes (Free, Simple 1, Simple 2, Complex)
   container.querySelectorAll('[data-act-id]').forEach((chk) => {
     chk.addEventListener('change', async (e) => {
       e.stopPropagation();
@@ -269,7 +346,6 @@ function renderInitiativeSubTab(container, state) {
           [key]: checked
         };
 
-        // Enforce SR3 rule: 1 Complex OR 2 Simple actions per phase
         if (key === 'complex' && checked) {
           nextActions.simple1 = false;
           nextActions.simple2 = false;
@@ -282,7 +358,6 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
-  // Expanded inline numeric adjustments
   container.querySelectorAll('[data-field-id]').forEach((input) => {
     input.addEventListener('change', async () => {
       const id = input.dataset.fieldId;
@@ -292,18 +367,9 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
-  // Set Active / Remove from Initiative
   container.querySelectorAll('[data-set-active]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const encounterNow = getEncounterState();
-      const OBR = (await import('https://esm.sh/@owlbear-rodeo/sdk@3.0.0')).default;
-      await OBR.scene.setMetadata({
-        [Object.keys(state.sceneMetadata).find((k) => k.endsWith('/encounter')) ||
-        'com.sr3-tactical.deck/encounter']: {
-          ...encounterNow,
-          activeCombatantId: btn.dataset.setActive
-        }
-      });
+      await setActiveCombatant(btn.dataset.setActive);
     });
   });
 
@@ -319,13 +385,394 @@ function renderInitiativeSubTab(container, state) {
   });
 }
 
+function renderModifiersSubTab(container, state) {
+  const isGM = state.playerRole === 'GM';
+  const encounter = getEncounterState(state);
+  const env = encounter.environment;
+  const allEntities = getAllSceneEntities(state);
+
+  const visibleEntities = isGM
+    ? allEntities
+    : allEntities.filter((e) => Boolean(e.isVisible) || (e.ownerId && e.ownerId === state.playerId));
+
+  // Default selected entity: explicit selection -> active combatant -> player's own PC -> first visible
+  const selectedEntity =
+    visibleEntities.find((e) => e.id === state.selectedCombatantId) ||
+    visibleEntities.find((e) => e.id === encounter.activeCombatantId) ||
+    visibleEntities.find((e) => e.ownerId === state.playerId) ||
+    visibleEntities[0] ||
+    null;
+
+  const canControl =
+    selectedEntity && (isGM || (selectedEntity.ownerId && selectedEntity.ownerId === state.playerId));
+
+  const mods = selectedEntity ? getCombatantModifierBreakdown(selectedEntity, env) : null;
+  const enhancements = Array.isArray(selectedEntity?.enhancements) ? selectedEntity.enhancements : [];
+  const physBoxes = Number(selectedEntity?.condition?.physical) || 0;
+  const stunBoxes = Number(selectedEntity?.condition?.stun) || 0;
+
+  container.innerHTML = `
+    <div class="status-card" style="margin-bottom: 10px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">GLOBAL SCENE ENVIRONMENT</strong>
+        ${!isGM ? `<span class="badge">GM Controlled</span>` : ''}
+      </div>
+      <div class="form-row" style="margin-bottom: 0;">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Lighting</label>
+          <select class="form-control" id="env-lighting" ${!isGM ? 'disabled' : ''}>
+            ${LIGHTING_LEVELS.map(
+              (l) => `<option value="${l.id}" ${env.lighting === l.id ? 'selected' : ''}>${l.label}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Weather / Visibility</label>
+          <select class="form-control" id="env-weather" ${!isGM ? 'disabled' : ''}>
+            ${WEATHER_LEVELS.map(
+              (w) => `<option value="${w.id}" ${env.weather === w.id ? 'selected' : ''}>${w.label}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Astral BG Count</label>
+          <input type="number" min="0" max="12" class="form-control" id="env-bg-count" value="${env.backgroundCount || 0}" ${!isGM ? 'disabled' : ''} />
+        </div>
+      </div>
+    </div>
+
+    ${
+      visibleEntities.length === 0
+        ? `<div class="status-card" style="color: var(--text-muted); text-align: center;">No entities available in this scene.</div>`
+        : `
+      <div class="form-group">
+        <label>Inspect / Configure Combatant</label>
+        <select class="form-control" id="mod-entity-select">
+          ${visibleEntities
+            .map(
+              (e) =>
+                `<option value="${escapeHtml(e.id)}" ${selectedEntity?.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)} (${ENTITY_TYPE_LABELS[e.type] || e.type})</option>`
+            )
+            .join('')}
+        </select>
+      </div>
+
+      ${
+        selectedEntity && mods
+          ? `
+        <div class="mod-summary-grid">
+          <div class="stat-box">
+            <div class="stat-label">Ranged TN Mod</div>
+            <div class="stat-val" style="color: ${mods.rangedAttackTnMod > 0 ? 'var(--accent-amber)' : 'var(--accent-green)'};">
+              ${mods.rangedAttackTnMod >= 0 ? `+${mods.rangedAttackTnMod}` : mods.rangedAttackTnMod}
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Melee TN Mod</div>
+            <div class="stat-val" style="color: ${mods.meleeAttackTnMod > 0 ? 'var(--accent-amber)' : 'var(--accent-primary)'};">
+              ${mods.meleeAttackTnMod >= 0 ? `+${mods.meleeAttackTnMod}` : mods.meleeAttackTnMod}
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Sorcery TN Mod</div>
+            <div class="stat-val" style="color: ${mods.spellcastingTnMod > 0 ? 'var(--accent-purple)' : 'var(--accent-primary)'};">
+              ${mods.spellcastingTnMod >= 0 ? `+${mods.spellcastingTnMod}` : mods.spellcastingTnMod}
+            </div>
+          </div>
+        </div>
+
+        <div class="status-card" style="margin-bottom: 10px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <strong style="font-size: 11px; color: var(--accent-primary);">CONSUMABLE DICE POOLS</strong>
+            ${
+              canControl
+                ? `<button type="button" class="btn btn-sm" id="btn-refill-single-pools">Refill Pools</button>`
+                : ''
+            }
+          </div>
+          ${renderConsumablePoolsStrip(selectedEntity, canControl) || `<span style="font-size: 11px; color: var(--text-muted);">No dice pools for this entity type.</span>`}
+        </div>
+
+        <div class="status-card" style="margin-bottom: 10px;">
+          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">CONDITION MONITOR (WOUND PENALTY: +${mods.woundTn} TN)</strong>
+          <div class="cm-track-row">
+            <span style="font-size: 11px; font-weight: 700; width: 42px; color: var(--accent-secondary);">PHYS</span>
+            <div class="cm-boxes">
+              ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                .map((n) => {
+                  const tag = n === 1 ? '+1' : n === 3 ? '+2' : n === 6 ? '+3' : n === 10 ? 'D' : '';
+                  return `<button type="button" class="cm-box ${n <= physBoxes ? 'filled-phys' : ''}" data-cm-track="physical" data-cm-val="${n}" ${!canControl ? 'disabled' : ''}>${tag}</button>`;
+                })
+                .join('')}
+            </div>
+          </div>
+          <div class="cm-track-row" style="margin-bottom: 0;">
+            <span style="font-size: 11px; font-weight: 700; width: 42px; color: var(--accent-amber);">STUN</span>
+            <div class="cm-boxes">
+              ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                .map((n) => {
+                  const tag = n === 1 ? '+1' : n === 3 ? '+2' : n === 6 ? '+3' : n === 10 ? 'KO' : '';
+                  return `<button type="button" class="cm-box ${n <= stunBoxes ? 'filled-stun' : ''}" data-cm-track="stun" data-cm-val="${n}" ${!canControl ? 'disabled' : ''}>${tag}</button>`;
+                })
+                .join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="status-card" style="margin-bottom: 10px;">
+          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">PERSISTENT & TOGGLEABLE MODIFIERS</strong>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Vision Mode (Env +${mods.env.totalVisualTn} TN)</label>
+              <select class="form-control" id="mod-vision" ${!canControl ? 'disabled' : ''}>
+                ${Object.entries(VISION_LABELS)
+                  .map(
+                    ([val, label]) =>
+                      `<option value="${val}" ${(selectedEntity.vision || 'normal') === val ? 'selected' : ''}>${label}</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Movement</label>
+              <select class="form-control" id="mod-movement" ${!canControl ? 'disabled' : ''}>
+                ${Object.entries(MOVEMENT_LABELS)
+                  .map(
+                    ([val, label]) =>
+                      `<option value="${val}" ${(selectedEntity.movement || 'stationary') === val ? 'selected' : ''}>${label}</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Recoil (+TN)</label>
+              <input type="number" min="0" max="20" class="form-control" id="mod-recoil" value="${selectedEntity.recoil || 0}" ${!canControl ? 'disabled' : ''} />
+            </div>
+            <div class="form-group">
+              <label>Sustained Spells (+2 ea)</label>
+              <input type="number" min="0" max="10" class="form-control" id="mod-sustained" value="${selectedEntity.sustainedSpells || 0}" ${!canControl ? 'disabled' : ''} />
+            </div>
+            <div class="form-group">
+              <label>Custom TN Mod (+/-)</label>
+              <input type="number" class="form-control" id="mod-custom-tn" value="${selectedEntity.customTnMod || 0}" ${!canControl ? 'disabled' : ''} />
+            </div>
+          </div>
+
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer;">
+            <input type="checkbox" id="mod-smartlink" ${selectedEntity.smartlinkActive ? 'checked' : ''} ${!canControl ? 'disabled' : ''} />
+            Smartlink / Induction Link Active (-2 Ranged TN)
+          </label>
+        </div>
+
+        <div class="status-card">
+          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">REFLEX & INITIATIVE ENHANCEMENTS</strong>
+          ${
+            enhancements.length === 0
+              ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">No reflex or initiative enhancements configured.</p>`
+              : enhancements
+                  .map(
+                    (enh, idx) => `
+                  <div class="enh-row ${enh.active === false ? 'inactive' : ''}">
+                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                      <input type="checkbox" data-enh-toggle-idx="${idx}" ${enh.active !== false ? 'checked' : ''} ${!canControl ? 'disabled' : ''} />
+                      <span>
+                        <strong>${escapeHtml(enh.name)}</strong>
+                        <span class="badge" style="margin-left: 4px;">${escapeHtml(ENHANCEMENT_SOURCE_LABELS[enh.source] || enh.source)}</span>
+                        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--accent-primary); margin-left: 4px;">
+                          ${enh.reactionMod ? `${enh.reactionMod >= 0 ? `+${enh.reactionMod}` : enh.reactionMod} Rea` : ''}
+                          ${enh.initDiceMod ? `${enh.initDiceMod >= 0 ? `+${enh.initDiceMod}` : enh.initDiceMod}D6` : ''}
+                        </span>
+                      </span>
+                    </label>
+                    ${
+                      canControl
+                        ? `<button type="button" class="btn btn-sm btn-danger" data-enh-del-idx="${idx}">✕</button>`
+                        : ''
+                    }
+                  </div>
+                `
+                  )
+                  .join('')
+          }
+
+          ${
+            canControl
+              ? `
+            <div class="form-row" style="align-items: end; margin-top: 8px; margin-bottom: 0;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Enhancement Label</label>
+                <input type="text" class="form-control" id="quick-enh-name" placeholder="e.g. Reflex Boost" />
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Source</label>
+                <select class="form-control" id="quick-enh-source">
+                  ${Object.entries(ENHANCEMENT_SOURCE_LABELS)
+                    .map(([val, label]) => `<option value="${val}">${label}</option>`)
+                    .join('')}
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>+Rea / +D6</label>
+                <div style="display: flex; gap: 4px;">
+                  <input type="number" class="form-control" id="quick-enh-rea" value="0" />
+                  <input type="number" class="form-control" id="quick-enh-dice" value="1" />
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-quick-add-enh">+ Add</button>
+            </div>
+          `
+              : ''
+          }
+        </div>
+      `
+          : ''
+      }
+    `
+    }
+  `;
+
+  // Global Environment listeners
+  container.querySelector('#env-lighting')?.addEventListener('change', async (e) => {
+    await updateSceneEnvironment({ lighting: e.target.value });
+  });
+
+  container.querySelector('#env-weather')?.addEventListener('change', async (e) => {
+    await updateSceneEnvironment({ weather: e.target.value });
+  });
+
+  container.querySelector('#env-bg-count')?.addEventListener('change', async (e) => {
+    await updateSceneEnvironment({ backgroundCount: Number(e.target.value) || 0 });
+  });
+
+  // Entity selector
+  container.querySelector('#mod-entity-select')?.addEventListener('change', (e) => {
+    setState({ selectedCombatantId: e.target.value });
+  });
+
+  if (!selectedEntity) return;
+
+  // Pool controls
+  container.querySelectorAll('[data-pool-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await adjustCombatantPool(
+        btn.dataset.poolId,
+        btn.dataset.poolKey,
+        Number(btn.dataset.poolDelta)
+      );
+    });
+  });
+
+  container.querySelector('#btn-refill-single-pools')?.addEventListener('click', async () => {
+    await patchEntity(selectedEntity.id, (curr) => {
+      const derived = computeDerivedStats(curr);
+      const refreshed = {};
+      for (const [k, v] of Object.entries(derived.pools)) {
+        refreshed[k] = { current: v.max, max: v.max };
+      }
+      return { ...curr, pools: refreshed };
+    });
+  });
+
+  // Condition monitor boxes
+  container.querySelectorAll('[data-cm-track]').forEach((box) => {
+    box.addEventListener('click', async () => {
+      const track = box.dataset.cmTrack;
+      const clickedVal = Number(box.dataset.cmVal);
+      const currentVal = Number(selectedEntity.condition?.[track]) || 0;
+      const nextVal = currentVal === clickedVal ? clickedVal - 1 : clickedVal;
+
+      await patchEntity(selectedEntity.id, (curr) => ({
+        ...curr,
+        condition: {
+          ...(curr.condition || { physical: 0, stun: 0 }),
+          [track]: nextVal
+        }
+      }));
+    });
+  });
+
+  // Situational & persistent toggles
+  container.querySelector('#mod-vision')?.addEventListener('change', async (e) => {
+    await patchEntity(selectedEntity.id, { vision: e.target.value });
+  });
+
+  container.querySelector('#mod-movement')?.addEventListener('change', async (e) => {
+    await patchEntity(selectedEntity.id, { movement: e.target.value });
+  });
+
+  container.querySelector('#mod-recoil')?.addEventListener('change', async (e) => {
+    await patchEntity(selectedEntity.id, { recoil: Math.max(0, Number(e.target.value) || 0) });
+  });
+
+  container.querySelector('#mod-sustained')?.addEventListener('change', async (e) => {
+    await patchEntity(selectedEntity.id, {
+      sustainedSpells: Math.max(0, Number(e.target.value) || 0)
+    });
+  });
+
+  container.querySelector('#mod-custom-tn')?.addEventListener('change', async (e) => {
+    await patchEntity(selectedEntity.id, { customTnMod: Number(e.target.value) || 0 });
+  });
+
+  container.querySelector('#mod-smartlink')?.addEventListener('change', async (e) => {
+    await patchEntity(selectedEntity.id, { smartlinkActive: e.target.checked });
+  });
+
+  // Reflex enhancements toggles / add / delete
+  container.querySelectorAll('[data-enh-toggle-idx]').forEach((chk) => {
+    chk.addEventListener('change', async () => {
+      const idx = Number(chk.dataset.enhToggleIdx);
+      await patchEntity(selectedEntity.id, (curr) => {
+        const list = [...(curr.enhancements || [])];
+        if (list[idx]) {
+          list[idx] = { ...list[idx], active: chk.checked };
+        }
+        return { ...curr, enhancements: list };
+      });
+    });
+  });
+
+  container.querySelectorAll('[data-enh-del-idx]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.enhDelIdx);
+      await patchEntity(selectedEntity.id, (curr) => ({
+        ...curr,
+        enhancements: (curr.enhancements || []).filter((_, i) => i !== idx)
+      }));
+    });
+  });
+
+  container.querySelector('#btn-quick-add-enh')?.addEventListener('click', async () => {
+    const nameEl = container.querySelector('#quick-enh-name');
+    const sourceEl = container.querySelector('#quick-enh-source');
+    const reaEl = container.querySelector('#quick-enh-rea');
+    const diceEl = container.querySelector('#quick-enh-dice');
+
+    const newEnh = createEnhancement({
+      name: nameEl.value.trim() || 'Reflex Enhancement',
+      source: sourceEl.value || ENHANCEMENT_SOURCES.CYBERWARE,
+      reactionMod: Number(reaEl.value) || 0,
+      initDiceMod: Number(diceEl.value) || 0,
+      active: true
+    });
+
+    await patchEntity(selectedEntity.id, (curr) => ({
+      ...curr,
+      enhancements: [...(curr.enhancements || []), newEnh]
+    }));
+  });
+}
+
 export function renderCombatTab(container, state) {
   if (!state.sceneReady) {
     container.innerHTML = `
       <div class="status-card">
         <p><strong>No Active Scene</strong></p>
         <p style="color: var(--text-muted); margin-top: 6px;">
-          Open or select a scene in Owlbear Rodeo to track Initiative and Combat Turns.
+          Open or select a scene in Owlbear Rodeo to track Initiative, Modifiers, and Combat Turns.
         </p>
       </div>
     `;
@@ -337,8 +784,8 @@ export function renderCombatTab(container, state) {
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.INITIATIVE ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.INITIATIVE}">
         Initiative
       </button>
-      <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.ACTIONS ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.ACTIONS}">
-        Combat / Pools
+      <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.MODIFIERS ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.MODIFIERS}">
+        Modifiers & Pools
       </button>
     </div>
     <div id="combat-subtab-content"></div>
@@ -354,13 +801,6 @@ export function renderCombatTab(container, state) {
   if (state.combatSubTab === COMBAT_SUBTABS.INITIATIVE) {
     renderInitiativeSubTab(subContent, state);
   } else {
-    subContent.innerHTML = `
-      <div class="status-card">
-        <p><strong>Combat Resolution & Condition Monitors</strong></p>
-        <p style="color: var(--text-muted); margin-top: 6px;">
-          Ready for Condition Monitor damage/healing tracks, Dice Pool spenders, and automated attack/soak resolution.
-        </p>
-      </div>
-    `;
+    renderModifiersSubTab(subContent, state);
   }
 }
