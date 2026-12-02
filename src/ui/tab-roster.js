@@ -5,13 +5,17 @@ import {
 import { setState, toggleExpandedId } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import {
   deleteEntity,
-  getAllSceneEntities
+  getVisibleEntities,
+  patchEntity
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
   createDefaultEntity,
   exportEncounterJSON
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
-import { getInitiativeProfile } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
+import {
+  createEmptyActionEconomy,
+  getInitiativeProfile
+} from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -106,17 +110,17 @@ export function renderRosterTab(container, state) {
   }
 
   const isGM = state.playerRole === 'GM';
-  const allEntities = getAllSceneEntities(state);
+  const visibleEntities = getVisibleEntities(state);
   const itemsById = new Map(state.items.map((item) => [item.id, item]));
   const playersById = new Map(state.players.map((p) => [p.id, p]));
 
   const filtered =
     state.rosterFilter === 'all'
-      ? allEntities
-      : allEntities.filter((e) => e.type === state.rosterFilter);
+      ? visibleEntities
+      : visibleEntities.filter((e) => e.type === state.rosterFilter);
 
   const filterOptions = [
-    { id: 'all', label: `All (${allEntities.length})` },
+    { id: 'all', label: `All (${visibleEntities.length})` },
     { id: ENTITY_TYPES.PC, label: 'PCs' },
     { id: ENTITY_TYPES.NPC, label: 'NPCs' },
     { id: ENTITY_TYPES.VEHICLE, label: 'Vehicles' },
@@ -128,7 +132,7 @@ export function renderRosterTab(container, state) {
   const cardsHtml =
     filtered.length === 0
       ? `<div class="status-card" style="color: var(--text-muted); text-align: center;">
-          No entities configured in this category. ${isGM ? 'Use "+ Add Entity" or "Import JSON" above.' : ''}
+          No visible entities in this category. ${isGM ? 'Use "+ Add Entity", "Import JSON", or right-click a map token.' : ''}
          </div>`
       : filtered
           .map((entity) => {
@@ -139,7 +143,7 @@ export function renderRosterTab(container, state) {
             const canEdit = isGM || (entity.ownerId && entity.ownerId === state.playerId);
 
             return `
-              <div class="entity-card">
+              <div class="entity-card" style="${!entity.isVisible ? 'opacity: 0.72;' : ''}">
                 <div class="entity-header" data-toggle-id="${escapeHtml(entity.id)}">
                   <div class="entity-title-group">
                     <span class="entity-chevron">${expanded ? '▼' : '▶'}</span>
@@ -147,6 +151,22 @@ export function renderRosterTab(container, state) {
                     <span class="entity-name">${escapeHtml(entity.name)}</span>
                   </div>
                   <div class="entity-meta-pills">
+                    ${
+                      isGM
+                        ? `<button type="button" class="badge" data-vis-id="${escapeHtml(entity.id)}" title="Toggle Player Visibility" style="cursor: pointer; color: ${entity.isVisible ? 'var(--accent-green)' : 'var(--text-muted)'};">
+                            ${entity.isVisible ? 'Visible' : 'Hidden'}
+                           </button>`
+                        : ''
+                    }
+                    ${
+                      isGM
+                        ? `<button type="button" class="badge" data-init-toggle-id="${escapeHtml(entity.id)}" title="Add/Remove from Initiative" style="cursor: pointer; color: ${entity.inInitiative ? 'var(--accent-amber)' : 'var(--text-muted)'}; border-color: ${entity.inInitiative ? 'var(--accent-amber)' : 'var(--border-color)'};">
+                            ${entity.inInitiative ? 'In Init ✓' : '+ Init'}
+                           </button>`
+                        : entity.inInitiative
+                          ? `<span class="badge" style="color: var(--accent-amber);">In Init</span>`
+                          : ''
+                    }
                     ${owner ? `<span class="badge" title="Assigned Player">${escapeHtml(owner.name)}</span>` : ''}
                     ${linkedToken ? `<span class="badge" style="color: var(--accent-green);" title="Linked Map Token">Token ✓</span>` : ''}
                     <span class="badge">${init.base}+${init.dice}D6</span>
@@ -217,7 +237,6 @@ export function renderRosterTab(container, state) {
     </div>
   `;
 
-  // Toolbar bindings
   container.querySelector('#btn-add-entity')?.addEventListener('click', () => {
     setState({ modal: { type: 'edit', entity: createDefaultEntity(ENTITY_TYPES.PC) } });
   });
@@ -235,7 +254,7 @@ export function renderRosterTab(container, state) {
   });
 
   container.querySelector('#btn-export-json')?.addEventListener('click', () => {
-    const jsonStr = exportEncounterJSON(allEntities);
+    const jsonStr = exportEncounterJSON(visibleEntities);
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -245,25 +264,47 @@ export function renderRosterTab(container, state) {
     URL.revokeObjectURL(url);
   });
 
-  // Filter pills
   container.querySelectorAll('.filter-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       setState({ rosterFilter: btn.dataset.filter });
     });
   });
 
-  // Card accordion toggle
   container.querySelectorAll('.entity-header').forEach((header) => {
     header.addEventListener('click', () => {
       toggleExpandedId(header.dataset.toggleId);
     });
   });
 
-  // Edit / Delete actions
+  // Quick visibility toggle
+  container.querySelectorAll('[data-vis-id]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await patchEntity(btn.dataset.visId, (curr) => ({ ...curr, isVisible: !curr.isVisible }));
+    });
+  });
+
+  // Quick initiative membership toggle
+  container.querySelectorAll('[data-init-toggle-id]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await patchEntity(btn.dataset.initToggleId, (curr) => {
+        const next = !curr.inInitiative;
+        return {
+          ...curr,
+          inInitiative: next,
+          initiativeRoll: next ? curr.initiativeRoll : 0,
+          initiativeScore: next ? curr.initiativeScore : 0,
+          actions: createEmptyActionEconomy()
+        };
+      });
+    });
+  });
+
   container.querySelectorAll('[data-edit-id]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const target = allEntities.find((item) => item.id === btn.dataset.editId);
+      const target = visibleEntities.find((item) => item.id === btn.dataset.editId);
       if (target) {
         setState({ modal: { type: 'edit', entity: JSON.parse(JSON.stringify(target)) } });
       }
