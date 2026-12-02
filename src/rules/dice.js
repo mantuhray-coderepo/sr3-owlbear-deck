@@ -26,7 +26,8 @@ export function evaluateSR3Dice(diceValues, {
     // SR3 Open Test: highest single die minus TN modifier (min 0)
     successes = isGlitch ? 0 : Math.max(0, highestDie - Number(tnModifier));
   } else if (testType === 'initiative') {
-    successes = sumTotal + Number(tnModifier);
+    // SR3 Initiative: xD6 sum + Reaction base (baseTn) + any flat initiative modifier (tnModifier)
+    successes = sumTotal + Number(baseTn) + Number(tnModifier);
   }
 
   return {
