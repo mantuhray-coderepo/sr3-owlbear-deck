@@ -14,7 +14,11 @@ import {
   createEmptyActionEconomy,
   getInitiativeProfile
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
-import { refreshCombatantPools } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
+import { getDefaultEnvironment } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
+import {
+  computeDerivedStats,
+  refreshCombatantPools
+} from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import { createDefaultEntity } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
 import {
   initDicePlusBridge,
@@ -29,9 +33,42 @@ export function getEncounterState(state = getState()) {
     turn: Number(raw.turn) || 1,
     pass: Number(raw.pass) || 1,
     activeCombatantId: raw.activeCombatantId || '',
+    environment: {
+      ...getDefaultEnvironment(),
+      ...(raw.environment || {})
+    },
     entities: Array.isArray(raw.entities) ? raw.entities : [],
     rollLog: Array.isArray(raw.rollLog) ? raw.rollLog : []
   };
+}
+
+export async function updateSceneEnvironment(patch) {
+  const state = getState();
+  if (!state.sceneReady) return;
+
+  const encounter = getEncounterState(state);
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: {
+      ...encounter,
+      environment: {
+        ...encounter.environment,
+        ...patch
+      }
+    }
+  });
+}
+
+export async function setActiveCombatant(entityId) {
+  const state = getState();
+  if (!state.sceneReady) return;
+
+  const encounter = getEncounterState(state);
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: {
+      ...encounter,
+      activeCombatantId: entityId
+    }
+  });
 }
 
 export function getSceneRollLog(state = getState()) {
@@ -135,14 +172,21 @@ export async function saveEntity(entity) {
   const state = getState();
   if (!state.sceneReady) return;
 
+  const derived = computeDerivedStats(entity);
+  const normalizedEntity = {
+    ...entity,
+    derived,
+    pools: derived.pools
+  };
+
   const encounter = getEncounterState(state);
-  const existingIndex = encounter.entities.findIndex((e) => e.id === entity.id);
+  const existingIndex = encounter.entities.findIndex((e) => e.id === normalizedEntity.id);
   const nextEntities = [...encounter.entities];
 
   if (existingIndex >= 0) {
-    nextEntities[existingIndex] = entity;
+    nextEntities[existingIndex] = normalizedEntity;
   } else {
-    nextEntities.push(entity);
+    nextEntities.push(normalizedEntity);
   }
 
   await OBR.scene.setMetadata({
@@ -152,8 +196,8 @@ export async function saveEntity(entity) {
     }
   });
 
-  if (entity.tokenId) {
-    await syncTokensFromEntities([entity]);
+  if (normalizedEntity.tokenId) {
+    await syncTokensFromEntities([normalizedEntity]);
   }
 }
 
@@ -166,8 +210,15 @@ export async function patchEntity(entityId, patchOrFn) {
   if (idx < 0) return;
 
   const current = encounter.entities[idx];
-  const updated =
+  const rawUpdated =
     typeof patchOrFn === 'function' ? patchOrFn(current) : { ...current, ...patchOrFn };
+
+  const derived = computeDerivedStats(rawUpdated);
+  const updated = {
+    ...rawUpdated,
+    derived,
+    pools: derived.pools
+  };
 
   const nextEntities = [...encounter.entities];
   nextEntities[idx] = updated;
@@ -182,6 +233,26 @@ export async function patchEntity(entityId, patchOrFn) {
   if (updated.tokenId) {
     await syncTokensFromEntities([updated]);
   }
+}
+
+export async function adjustCombatantPool(entityId, poolKey, delta) {
+  await patchEntity(entityId, (curr) => {
+    const derived = computeDerivedStats(curr);
+    const pool = derived.pools?.[poolKey];
+    if (!pool) return curr;
+
+    const nextVal = Math.min(pool.max, Math.max(0, (Number(pool.current) || 0) + Number(delta)));
+    return {
+      ...curr,
+      pools: {
+        ...derived.pools,
+        [poolKey]: {
+          current: nextVal,
+          max: pool.max
+        }
+      }
+    };
+  });
 }
 
 export async function importEntitiesBatch(newEntities, replaceExisting = false) {
@@ -238,9 +309,6 @@ export async function deleteEntity(entityId) {
   }
 }
 
-/**
- * Rolls Initiative for a single entity or all entities currently in Initiative.
- */
 export async function rollInitiativeForEntities(targetIds = null) {
   const state = getState();
   if (!state.sceneReady) return;
@@ -278,6 +346,7 @@ export async function rollInitiativeForEntities(targetIds = null) {
       inInitiative: true,
       initiativeRoll: evaluated.sumTotal,
       initiativeScore: evaluated.successes,
+      recoil: 0,
       actions: createEmptyActionEconomy()
     });
   }
@@ -304,12 +373,6 @@ export async function rollInitiativeForEntities(targetIds = null) {
   await syncTokensFromEntities(Array.from(updatesById.values()));
 }
 
-/**
- * Advances to the next active combatant in the current Pass.
- * When all combatants in the current Pass have acted, advances to Pass + 1 (-10 Initiative),
- * resetting per-phase action economy checkboxes. If no one has > 0 remaining Initiative,
- * increments the Combat Turn, refreshes all Dice Pools, and resets Initiative scores for new rolls.
- */
 export async function advanceCombatPhase() {
   const state = getState();
   if (!state.sceneReady) return;
@@ -325,26 +388,36 @@ export async function advanceCombatPhase() {
 
   const currentIdx = eligible.findIndex((c) => c.id === encounter.activeCombatantId);
 
+  // Reset recoil of the combatant whose Combat Phase just ended
+  const endingCombatantId = currentIdx >= 0 ? eligible[currentIdx].id : '';
+  const entitiesAfterPhase = encounter.entities.map((e) =>
+    e.id === endingCombatantId ? { ...e, recoil: 0 } : e
+  );
+
   // Move to next combatant in the current Pass
   if (currentIdx >= 0 && currentIdx + 1 < eligible.length) {
     await OBR.scene.setMetadata({
       [SCENE_METADATA_KEY]: {
         ...encounter,
-        activeCombatantId: eligible[currentIdx + 1].id
+        activeCombatantId: eligible[currentIdx + 1].id,
+        entities: entitiesAfterPhase
       }
     });
+    if (endingCombatantId) {
+      await syncTokensFromEntities(entitiesAfterPhase.filter((e) => e.id === endingCombatantId));
+    }
     return;
   }
 
-  // Otherwise check if anyone qualifies for the next Initiative Pass (-10)
+  // Check if anyone qualifies for the next Initiative Pass (-10)
   const nextPass = encounter.pass + 1;
-  const nextPassOrdered = buildInitiativeOrder(encounter.entities, nextPass);
+  const nextPassOrdered = buildInitiativeOrder(entitiesAfterPhase, nextPass);
   const nextPassEligible = nextPassOrdered.filter((c) => c._eff.canActInPass);
 
   if (nextPassEligible.length > 0) {
-    // Reset action economy for the new pass
-    const resetEntities = encounter.entities.map((e) => ({
+    const resetEntities = entitiesAfterPhase.map((e) => ({
       ...e,
+      recoil: 0,
       actions: createEmptyActionEconomy()
     }));
 
@@ -360,7 +433,7 @@ export async function advanceCombatPhase() {
     return;
   }
 
-  // All passes exhausted -> advance to Next Combat Turn
+  // All passes exhausted -> automatically advance to Next Combat Turn & refresh Dice Pools
   await startNextCombatTurn();
 }
 
@@ -375,6 +448,7 @@ export async function startNextCombatTurn() {
       ...withPools,
       initiativeRoll: 0,
       initiativeScore: 0,
+      recoil: 0,
       actions: createEmptyActionEconomy()
     };
   });
@@ -403,6 +477,7 @@ export async function resetCombatEncounter() {
       ...withPools,
       initiativeRoll: 0,
       initiativeScore: 0,
+      recoil: 0,
       actions: createEmptyActionEconomy()
     };
   });
@@ -421,7 +496,6 @@ export async function resetCombatEncounter() {
 }
 
 function registerContextMenus() {
-  // 1. Add unlinked token to SR3 Roster
   OBR.contextMenu.create({
     id: CONTEXT_MENU_ADD_ROSTER_ID,
     icons: [
@@ -462,7 +536,6 @@ function registerContextMenus() {
     }
   });
 
-  // 2. Toggle Initiative status for tokens already in SR3 Roster
   OBR.contextMenu.create({
     id: CONTEXT_MENU_TOGGLE_INIT_ID,
     icons: [
