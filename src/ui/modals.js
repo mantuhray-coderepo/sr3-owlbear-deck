@@ -191,6 +191,23 @@ function renderEditModal(container, state) {
             </div>
           </div>
 
+          ${
+            isGM
+              ? `
+            <div style="display: flex; gap: 16px; margin-bottom: 8px; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px;">
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer;">
+                <input type="checkbox" name="isVisible" ${entity.isVisible ? 'checked' : ''} />
+                Visible to Players
+              </label>
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer;">
+                <input type="checkbox" name="inInitiative" ${entity.inInitiative ? 'checked' : ''} />
+                Include in Initiative Tracker
+              </label>
+            </div>
+          `
+              : ''
+          }
+
           ${renderDynamicFields(entity)}
 
           <div class="form-group">
@@ -224,7 +241,13 @@ function renderEditModal(container, state) {
     const formData = new FormData(e.target);
     const updated = JSON.parse(JSON.stringify(entity));
 
+    if (isGM) {
+      updated.isVisible = Boolean(e.target.querySelector('[name="isVisible"]')?.checked);
+      updated.inInitiative = Boolean(e.target.querySelector('[name="inInitiative"]')?.checked);
+    }
+
     for (const [key, rawVal] of formData.entries()) {
+      if (key === 'isVisible' || key === 'inInitiative') continue;
       const parts = key.split('.');
       const isNumeric =
         key === 'initiativeDice' ||
@@ -261,6 +284,8 @@ function renderImportModal(container) {
         name: 'Dave (Street Samurai)',
         type: 'pc',
         metatype: 'Human',
+        isVisible: true,
+        inInitiative: true,
         attributes: { body: 6, quickness: 6, strength: 7, charisma: 3, intelligence: 6, willpower: 3, essence: 0.1, magic: 0, reactionMod: 5 },
         initiativeDice: 3,
         armor: { ballistic: 5, impact: 3 },
