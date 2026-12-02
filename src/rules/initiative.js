@@ -2,9 +2,6 @@ import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/con
 import { getWoundModifier } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 
-/**
- * Calculates ongoing SR3 Initiative penalties from Physical wounds, Stun wounds, and sustained spells.
- */
 export function getInitiativePenalty(entity) {
   const physBoxes = Number(entity.condition?.physical) || 0;
   const stunBoxes = Number(entity.condition?.stun) || 0;
@@ -74,6 +71,17 @@ export function getInitiativeProfile(entity) {
     };
   }
 
+  // Astral Projection uses (Intelligence + 20) + 1D6
+  if (entity.astralState === 'projecting' && (Number(entity.attributes?.magic) || 0) > 0) {
+    const astralBase = (Number(entity.attributes?.intelligence) || 1) + 20;
+    return {
+      base: astralBase,
+      effectiveBase: Math.max(0, astralBase - (modInfo.incapacitated ? 0 : modInfo.penalty)),
+      dice: 1,
+      modInfo
+    };
+  }
+
   const derived = computeDerivedStats(entity);
   return {
     base: derived.reaction,
@@ -83,12 +91,6 @@ export function getInitiativeProfile(entity) {
   };
 }
 
-/**
- * Returns the combatant's current effective Initiative Score for Pass 1,
- * and remaining score for the given pass number (1-indexed).
- * Accounts for penalties already deducted at roll time (rolledPenalty) plus any
- * new Physical/Stun wounds or sustained spells acquired mid-turn.
- */
 export function getEffectiveInitiative(entity, pass = 1) {
   const rawRollTotal = Number(entity.initiativeScore) || 0;
   const modInfo = getInitiativePenalty(entity);
