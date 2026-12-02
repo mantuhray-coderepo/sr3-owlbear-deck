@@ -1,6 +1,7 @@
 export const EXTENSION_ID = 'com.sr3-tactical.deck';
 export const ITEM_METADATA_KEY = `${EXTENSION_ID}/combatant`;
 export const SCENE_METADATA_KEY = `${EXTENSION_ID}/encounter`;
+export const ATTACHMENT_METADATA_KEY = `${EXTENSION_ID}/attachment`;
 
 export const CONTEXT_MENU_ADD_ROSTER_ID = `${EXTENSION_ID}/ctx-add-roster`;
 export const CONTEXT_MENU_TOGGLE_INIT_ID = `${EXTENSION_ID}/ctx-toggle-init`;
@@ -10,7 +11,8 @@ export const TABS = {
   COMBAT: 'combat',
   DICE: 'dice',
   MATRIX: 'matrix',
-  ASTRAL: 'astral'
+  ASTRAL: 'astral',
+  DISPLAY: 'display'
 };
 
 export const COMBAT_SUBTABS = {
