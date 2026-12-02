@@ -703,3 +703,36 @@
   gap: 6px;
   margin-bottom: 10px;
 }
+/* GM Screen Reference Tables */
+.gm-ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.gm-ref-table th,
+.gm-ref-table td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.gm-ref-table th {
+  color: var(--accent-primary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  background-color: var(--bg-input);
+}
+
+.gm-ref-table tr:last-child td {
+  border-bottom: none;
+}
+
+.gm-ref-mono {
+  font-family: var(--font-mono);
+  color: var(--accent-amber);
+  white-space: nowrap;
+}
