@@ -47,10 +47,10 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     sustainedSpells: 0,
     tempInitMod: 0,
     customTnMod: 0,
-    astralState: 'physical', // 'physical' | 'perceiving' | 'projecting'
+    astralState: 'physical',
     spirits: [],
     actions: createEmptyActionEconomy(),
-    condition: { physical: 0, stun: 0 },
+    condition: { physical: 0, stun: 0, persona: 0 },
     notes: ''
   };
 
@@ -166,7 +166,8 @@ export function normalizeImportedEntity(raw) {
     },
     condition: {
       physical: Number(raw.condition?.physical) || 0,
-      stun: Number(raw.condition?.stun) || 0
+      stun: Number(raw.condition?.stun) || 0,
+      persona: Number(raw.condition?.persona) || 0
     }
   };
 
