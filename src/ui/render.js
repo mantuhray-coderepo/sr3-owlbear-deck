@@ -7,6 +7,7 @@ import { renderDiceTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-
 import { renderMatrixTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-matrix.js';
 import { renderAstralTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-astral.js';
 import { renderDisplayTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-display.js';
+import { renderGmScreenTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-gm-screen.js';
 import { renderModals } from 'https://sr3-owlbear-deck.onrender.com/src/ui/modals.js';
 
 function renderTabBar(container, state) {
@@ -20,6 +21,7 @@ function renderTabBar(container, state) {
 
   if (state.playerRole === 'GM') {
     tabs.push({ id: TABS.DISPLAY, label: 'Display' });
+    tabs.push({ id: TABS.GM_SCREEN, label: 'GM Screen' });
   }
 
   container.innerHTML = tabs
@@ -60,6 +62,8 @@ function renderApp(state) {
     renderAstralTab(contentEl, state);
   } else if (state.activeTab === TABS.DISPLAY) {
     renderDisplayTab(contentEl, state);
+  } else if (state.activeTab === TABS.GM_SCREEN) {
+    renderGmScreenTab(contentEl, state);
   }
 
   renderModals(modalEl, state);
