@@ -73,7 +73,6 @@ function computeBottomAttachmentPosition(token, gridDpi) {
     halfHeight = sceneHeight / 2;
   }
 
-  // Offset proportional to grid scale so text sits cleanly just below the token border
   const verticalPadding = Math.max(8, gridDpi * 0.08 * Math.min(2, scaleY));
 
   return {
@@ -97,7 +96,6 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
     const gridDpi = await OBR.scene.grid.getDpi();
     const itemsById = new Map(items.map((i) => [i.id, i]));
 
-    // Find existing SR3 status attachments in the scene
     const existingAttachmentsByTokenId = new Map();
     const orphanedAttachmentIds = [];
 
@@ -142,18 +140,9 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
           const textItem = buildText()
             .position(targetPos)
             .plainText(textContent)
-            .textAlign('CENTER')
-            .textAlignVertical('TOP')
-            .fontSize(14)
-            .fontWeight(700)
-            .fillColor(targetColor)
-            .fillOpacity(1)
-            .strokeColor('#090b0e')
-            .strokeWidth(3)
-            .strokeOpacity(0.95)
             .attachedTo(token.id)
             .disableAttachmentBehavior(['ROTATION', 'SCALE'])
-            .layer('TEXT')
+            .layer('ATTACHMENT')
             .locked(true)
             .visible(shouldBeVisible)
             .metadata({
@@ -164,6 +153,20 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
               }
             })
             .build();
+
+          // Configure TextStyle properties directly on the built item per OBR SDK v3 schema
+          textItem.text.style = {
+            ...textItem.text.style,
+            fillColor: targetColor,
+            fillOpacity: 1,
+            strokeColor: '#090b0e',
+            strokeWidth: 3,
+            strokeOpacity: 0.95,
+            fontSize: 16,
+            fontWeight: 700,
+            textAlign: 'CENTER',
+            textAlignVertical: 'TOP'
+          };
 
           toCreate.push(textItem);
         } else {
@@ -187,7 +190,6 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
       }
     }
 
-    // Remove attachments for tokens that are no longer linked or when display toggle is off
     for (const [tokenId, attachment] of existingAttachmentsByTokenId.entries()) {
       if (!activeTokenIds.has(tokenId) && !toDeleteIds.includes(attachment.id)) {
         toDeleteIds.push(attachment.id);
@@ -219,11 +221,12 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
         }
       });
     }
+  } catch (err) {
+    console.error('[SR3 Tactical] Token attachment sync failed:', err);
   } finally {
     syncInProgress = false;
     if (rerunQueued) {
       rerunQueued = false;
-      // Callers trigger subsequent syncs on next state change
     }
   }
 }
