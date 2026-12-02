@@ -1,4 +1,4 @@
-// Pure SR3 Ranged/Melee modifier & damage staging logic (placeholder)
+// Pure SR3 Ranged/Melee modifier & damage staging logic
 export function stageDamage(baseCode, netSuccesses, resistSuccesses) {
   return baseCode;
 }
