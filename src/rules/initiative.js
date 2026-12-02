@@ -1,5 +1,6 @@
 import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getWoundModifier } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
+import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 
 export function getInitiativeProfile(entity) {
   if (entity.type === ENTITY_TYPES.VEHICLE) {
@@ -15,21 +16,20 @@ export function getInitiativeProfile(entity) {
     const resp = Number(entity.deck?.responseIncrease) || 0;
     return { base: i + resp * 2, dice: 1 + resp };
   }
-  const base = Number(entity.derived?.reaction) || Number(entity.attributes?.reaction) || 1;
-  const dice = Number(entity.initiativeDice) || 1;
-  return { base, dice };
+
+  const derived = computeDerivedStats(entity);
+  return {
+    base: derived.reaction,
+    dice: derived.initiativeDice
+  };
 }
 
-/**
- * Calculates ongoing SR3 Initiative penalty from Physical/Stun wounds and sustained spells.
- */
 export function getInitiativePenalty(entity) {
   const physBoxes = Number(entity.condition?.physical) || 0;
   const stunBoxes = Number(entity.condition?.stun) || 0;
   const physMod = getWoundModifier(physBoxes);
   const stunMod = getWoundModifier(stunBoxes);
 
-  // If incapacitated (10+ boxes), entity cannot act
   if (physMod === null || stunMod === null) {
     return { incapacitated: true, penalty: 999, woundPenalty: 0, sustainPenalty: 0 };
   }
@@ -48,10 +48,6 @@ export function getInitiativePenalty(entity) {
   };
 }
 
-/**
- * Returns the combatant's current effective Initiative Score for Pass 1,
- * and remaining score for the given pass number (1-indexed).
- */
 export function getEffectiveInitiative(entity, pass = 1) {
   const rawRollTotal = Number(entity.initiativeScore) || 0;
   const modInfo = getInitiativePenalty(entity);
@@ -76,10 +72,6 @@ export function getEffectiveInitiative(entity, pass = 1) {
   };
 }
 
-/**
- * Filters to combatants in initiative, computes their effective scores for the current pass,
- * and sorts descending (tie-breakers: Reaction, then Initiative Dice, then name).
- */
 export function buildInitiativeOrder(entities, pass = 1) {
   const active = entities
     .filter((e) => Boolean(e.inInitiative))
@@ -94,7 +86,6 @@ export function buildInitiativeOrder(entities, pass = 1) {
     });
 
   return active.sort((a, b) => {
-    // Active in current pass first
     if (a._eff.canActInPass !== b._eff.canActInPass) {
       return a._eff.canActInPass ? -1 : 1;
     }
