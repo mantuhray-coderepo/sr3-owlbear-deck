@@ -323,10 +323,25 @@ export async function rollInitiativeForEntities(targetIds = null) {
 
   for (const entity of targets) {
     const profile = getInitiativeProfile(entity);
+    const appliedPenalty = profile.modInfo.incapacitated ? 0 : profile.modInfo.penalty;
+
+    if (profile.modInfo.incapacitated) {
+      updatesById.set(entity.id, {
+        ...entity,
+        inInitiative: true,
+        initiativeRoll: 0,
+        initiativeScore: 0,
+        rolledPenalty: 0,
+        recoil: 0,
+        actions: createEmptyActionEconomy()
+      });
+      continue;
+    }
+
     const evaluated = await executeSR3Roll({
       diceCount: profile.dice,
       baseTn: profile.base,
-      tnModifier: 0,
+      tnModifier: -appliedPenalty,
       testType: 'initiative',
       ruleOfSix: false,
       label: `${entity.name} — Initiative`,
@@ -337,13 +352,13 @@ export async function rollInitiativeForEntities(targetIds = null) {
       ...entity,
       inInitiative: true,
       initiativeRoll: evaluated.sumTotal,
-      initiativeScore: evaluated.successes,
+      initiativeScore: Math.max(0, evaluated.successes),
+      rolledPenalty: appliedPenalty,
       recoil: 0,
       actions: createEmptyActionEconomy()
     });
   }
 
-  // Re-read latest encounter state after roll logging so rollLog updates aren't overwritten
   const latestEncounter = getEncounterState(getState());
   const nextEntities = latestEncounter.entities.map((e) => updatesById.get(e.id) || e);
   const nextPass = targetIds ? latestEncounter.pass : 1;
@@ -437,6 +452,7 @@ export async function startNextCombatTurn() {
       ...withPools,
       initiativeRoll: 0,
       initiativeScore: 0,
+      rolledPenalty: 0,
       recoil: 0,
       actions: createEmptyActionEconomy()
     };
@@ -466,6 +482,7 @@ export async function resetCombatEncounter() {
       ...withPools,
       initiativeRoll: 0,
       initiativeScore: 0,
+      rolledPenalty: 0,
       recoil: 0,
       actions: createEmptyActionEconomy()
     };
@@ -566,6 +583,7 @@ function registerContextMenus() {
             inInitiative: nextInInit,
             initiativeRoll: nextInInit ? entity.initiativeRoll : 0,
             initiativeScore: nextInInit ? entity.initiativeScore : 0,
+            rolledPenalty: 0,
             actions: createEmptyActionEconomy()
           };
           updatedList.push(patched);
