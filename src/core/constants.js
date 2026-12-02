@@ -15,7 +15,7 @@ export const TABS = {
 
 export const COMBAT_SUBTABS = {
   INITIATIVE: 'initiative',
-  ACTIONS: 'actions'
+  MODIFIERS: 'modifiers'
 };
 
 export const ENTITY_TYPES = {
@@ -35,6 +35,62 @@ export const ENTITY_TYPE_LABELS = {
   [ENTITY_TYPES.MATRIX]: 'Matrix Persona',
   [ENTITY_TYPES.IC]: 'IC Construct'
 };
+
+export const ENHANCEMENT_SOURCES = {
+  CYBERWARE: 'cyberware',
+  BIOWARE: 'bioware',
+  MAGIC: 'magic',
+  FOCI: 'foci',
+  ADEPT: 'adept',
+  OTHER: 'other'
+};
+
+export const ENHANCEMENT_SOURCE_LABELS = {
+  [ENHANCEMENT_SOURCES.CYBERWARE]: 'Cyberware',
+  [ENHANCEMENT_SOURCES.BIOWARE]: 'Bioware',
+  [ENHANCEMENT_SOURCES.MAGIC]: 'Spell / Magic',
+  [ENHANCEMENT_SOURCES.FOCI]: 'Magic Focus',
+  [ENHANCEMENT_SOURCES.ADEPT]: 'Adept Power',
+  [ENHANCEMENT_SOURCES.OTHER]: 'Other / Gear'
+};
+
+export const VISION_MODES = {
+  NORMAL: 'normal',
+  LOW_LIGHT: 'low_light',
+  THERMOGRAPHIC: 'thermographic'
+};
+
+export const VISION_LABELS = {
+  [VISION_MODES.NORMAL]: 'Normal Vision',
+  [VISION_MODES.LOW_LIGHT]: 'Low-Light Vision',
+  [VISION_MODES.THERMOGRAPHIC]: 'Thermographic Vision'
+};
+
+export const MOVEMENT_MODES = {
+  STATIONARY: 'stationary',
+  WALKING: 'walking',
+  RUNNING: 'running'
+};
+
+export const MOVEMENT_LABELS = {
+  [MOVEMENT_MODES.STATIONARY]: 'Stationary (+0)',
+  [MOVEMENT_MODES.WALKING]: 'Walking (+1 TN)',
+  [MOVEMENT_MODES.RUNNING]: 'Running (+4 TN)'
+};
+
+export const LIGHTING_LEVELS = [
+  { id: 'normal', label: 'Normal / Daylight (+0)', baseTn: 0 },
+  { id: 'partial', label: 'Partial Light / Glare (+1)', baseTn: 1 },
+  { id: 'minimal', label: 'Minimal Light / Shadows (+2)', baseTn: 2 },
+  { id: 'darkness', label: 'Total Darkness (+8)', baseTn: 8 }
+];
+
+export const WEATHER_LEVELS = [
+  { id: 'clear', label: 'Clear / Normal (+0)', baseTn: 0, blocksThermo: false },
+  { id: 'light_rain', label: 'Light Rain / Fog / Mist (+1)', baseTn: 1, blocksThermo: false },
+  { id: 'heavy_rain', label: 'Heavy Rain / Smoke (+2)', baseTn: 2, blocksThermo: false },
+  { id: 'thermal_smoke', label: 'Dense Fog / Thermal Smoke (+4)', baseTn: 4, blocksThermo: true }
+];
 
 export const ROLL_ENGINES = {
   CONSOLE: 'console',
