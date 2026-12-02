@@ -26,7 +26,8 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
   buildInitiativeOrder,
-  createEmptyActionEconomy
+  createEmptyActionEconomy,
+  getInitiativePenalty
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
@@ -34,10 +35,10 @@ import { createEnhancement } from 'https://sr3-owlbear-deck.onrender.com/src/int
 
 function escapeHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function renderConsumablePoolsStrip(entity, canControl) {
@@ -102,11 +103,18 @@ function renderInitiativeSubTab(container, state) {
             const mods = getCombatantModifierBreakdown(c, encounter.environment);
 
             const modBadges = [];
-            if (mods.woundTn > 0) {
-              modBadges.push(`<span class="badge" style="color: var(--accent-secondary);">Wound +${mods.woundTn}</span>`);
+            if (c._eff.incapacitated) {
+              modBadges.push(`<span class="badge" style="color: var(--accent-secondary);">DOWN</span>`);
+            } else {
+              if (c._eff.physWoundPenalty > 0) {
+                modBadges.push(`<span class="badge" style="color: var(--accent-secondary);" title="Physical Wound Modifier">Phys -${c._eff.physWoundPenalty}</span>`);
+              }
+              if (c._eff.stunWoundPenalty > 0) {
+                modBadges.push(`<span class="badge" style="color: var(--accent-amber);" title="Stun Wound Modifier">Stun -${c._eff.stunWoundPenalty}</span>`);
+              }
             }
             if (mods.sustainTn > 0) {
-              modBadges.push(`<span class="badge" style="color: var(--accent-purple);">Sust +${mods.sustainTn}</span>`);
+              modBadges.push(`<span class="badge" style="color: var(--accent-purple);">Sust -${mods.sustainTn}</span>`);
             }
             if (mods.movementTn > 0) {
               modBadges.push(`<span class="badge" style="color: var(--accent-amber);">Move +${mods.movementTn}</span>`);
@@ -117,6 +125,12 @@ function renderInitiativeSubTab(container, state) {
             if (mods.env.totalVisualTn > 0) {
               modBadges.push(`<span class="badge">Env +${mods.env.totalVisualTn}</span>`);
             }
+
+            const initDiceFormula = `${c._profile.effectiveBase}+${c._profile.dice}D6`;
+            const initFormulaTooltip =
+              c._profile.effectiveBase !== c._profile.base
+                ? `Base Reaction ${c._profile.base} - ${c._profile.base - c._profile.effectiveBase} Mod = ${c._profile.effectiveBase} + ${c._profile.dice}D6`
+                : `Reaction ${c._profile.base} + ${c._profile.dice}D6`;
 
             return `
               <div class="init-card ${isActive ? 'active-turn' : ''} ${!c._eff.canActInPass ? 'pass-exhausted' : ''}">
@@ -139,7 +153,7 @@ function renderInitiativeSubTab(container, state) {
                            </button>`
                         : ''
                     }
-                    <span class="badge" title="Effective Reaction + Initiative Dice">${c._profile.base}+${c._profile.dice}D6</span>
+                    <span class="badge" title="${initFormulaTooltip}">${initDiceFormula}</span>
                   </div>
                 </div>
 
@@ -185,11 +199,11 @@ function renderInitiativeSubTab(container, state) {
                   <div class="init-card-details">
                     <div class="form-row">
                       <div class="form-group">
-                        <label>Raw Init Total (Pass 1)</label>
+                        <label>Stored Pass 1 Total</label>
                         <input type="number" class="form-control" data-field-id="${escapeHtml(c.id)}" data-field-name="initiativeScore" value="${c.initiativeScore || 0}" ${!canControl ? 'disabled' : ''} />
                       </div>
                       <div class="form-group">
-                        <label>Sustained Spells (+2 TN ea)</label>
+                        <label>Sustained Spells (-2 Init / +2 TN)</label>
                         <input type="number" min="0" max="10" class="form-control" data-field-id="${escapeHtml(c.id)}" data-field-name="sustainedSpells" value="${c.sustainedSpells || 0}" ${!canControl ? 'disabled' : ''} />
                       </div>
                       <div class="form-group">
@@ -197,9 +211,9 @@ function renderInitiativeSubTab(container, state) {
                         <input type="number" class="form-control" data-field-id="${escapeHtml(c.id)}" data-field-name="tempInitMod" value="${c.tempInitMod || 0}" ${!canControl ? 'disabled' : ''} />
                       </div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px; flex-wrap: wrap; gap: 6px;">
                       <span style="font-size: 11px; color: var(--text-muted);">
-                        Phys: ${c.condition?.physical || 0}/10 • Stun: ${c.condition?.stun || 0}/10
+                        Phys: ${c.condition?.physical || 0}/10 (-${c._eff.physWoundPenalty}) • Stun: ${c.condition?.stun || 0}/10 (-${c._eff.stunWoundPenalty}) • Formula: ${initFormulaTooltip}
                       </span>
                       ${
                         isGM
@@ -302,7 +316,6 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
-  // Consumable pool +/- controls
   container.querySelectorAll('[data-pool-id]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -314,7 +327,6 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
-  // Jump straight to Modifiers sub-tab for this combatant
   container.querySelectorAll('[data-open-mods]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -379,6 +391,7 @@ function renderInitiativeSubTab(container, state) {
         inInitiative: false,
         initiativeRoll: 0,
         initiativeScore: 0,
+        rolledPenalty: 0,
         actions: createEmptyActionEconomy()
       });
     });
@@ -395,7 +408,6 @@ function renderModifiersSubTab(container, state) {
     ? allEntities
     : allEntities.filter((e) => Boolean(e.isVisible) || (e.ownerId && e.ownerId === state.playerId));
 
-  // Default selected entity: explicit selection -> active combatant -> player's own PC -> first visible
   const selectedEntity =
     visibleEntities.find((e) => e.id === state.selectedCombatantId) ||
     visibleEntities.find((e) => e.id === encounter.activeCombatantId) ||
@@ -407,9 +419,20 @@ function renderModifiersSubTab(container, state) {
     selectedEntity && (isGM || (selectedEntity.ownerId && selectedEntity.ownerId === state.playerId));
 
   const mods = selectedEntity ? getCombatantModifierBreakdown(selectedEntity, env) : null;
+  const initPen = selectedEntity ? getInitiativePenalty(selectedEntity) : null;
   const enhancements = Array.isArray(selectedEntity?.enhancements) ? selectedEntity.enhancements : [];
   const physBoxes = Number(selectedEntity?.condition?.physical) || 0;
   const stunBoxes = Number(selectedEntity?.condition?.stun) || 0;
+
+  const initModDisplay = initPen
+    ? initPen.incapacitated
+      ? 'DOWN'
+      : initPen.penalty === 0
+        ? '0'
+        : initPen.penalty > 0
+          ? `-${initPen.penalty}`
+          : `+${Math.abs(initPen.penalty)}`
+    : '0';
 
   container.innerHTML = `
     <div class="status-card" style="margin-bottom: 10px;">
@@ -458,23 +481,29 @@ function renderModifiersSubTab(container, state) {
       </div>
 
       ${
-        selectedEntity && mods
+        selectedEntity && mods && initPen
           ? `
-        <div class="mod-summary-grid">
+        <div class="mod-summary-grid" style="grid-template-columns: repeat(4, 1fr);">
           <div class="stat-box">
-            <div class="stat-label">Ranged TN Mod</div>
+            <div class="stat-label">Init Mod</div>
+            <div class="stat-val" style="color: ${initPen.penalty > 0 || initPen.incapacitated ? 'var(--accent-secondary)' : 'var(--accent-green)'};">
+              ${initModDisplay}
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Ranged TN</div>
             <div class="stat-val" style="color: ${mods.rangedAttackTnMod > 0 ? 'var(--accent-amber)' : 'var(--accent-green)'};">
               ${mods.rangedAttackTnMod >= 0 ? `+${mods.rangedAttackTnMod}` : mods.rangedAttackTnMod}
             </div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Melee TN Mod</div>
+            <div class="stat-label">Melee TN</div>
             <div class="stat-val" style="color: ${mods.meleeAttackTnMod > 0 ? 'var(--accent-amber)' : 'var(--accent-primary)'};">
               ${mods.meleeAttackTnMod >= 0 ? `+${mods.meleeAttackTnMod}` : mods.meleeAttackTnMod}
             </div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Sorcery TN Mod</div>
+            <div class="stat-label">Sorcery TN</div>
             <div class="stat-val" style="color: ${mods.spellcastingTnMod > 0 ? 'var(--accent-purple)' : 'var(--accent-primary)'};">
               ${mods.spellcastingTnMod >= 0 ? `+${mods.spellcastingTnMod}` : mods.spellcastingTnMod}
             </div>
@@ -494,7 +523,12 @@ function renderModifiersSubTab(container, state) {
         </div>
 
         <div class="status-card" style="margin-bottom: 10px;">
-          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">CONDITION MONITOR (WOUND PENALTY: +${mods.woundTn} TN)</strong>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <strong style="font-size: 11px; color: var(--accent-primary);">CONDITION MONITOR</strong>
+            <span class="badge" style="color: ${mods.woundTn > 0 || mods.incapacitated ? 'var(--accent-secondary)' : 'var(--text-muted)'};">
+              ${mods.incapacitated ? 'INCAPACITATED' : `TN: +${mods.woundTn} | INIT: -${mods.woundTn}`}
+            </span>
+          </div>
           <div class="cm-track-row">
             <span style="font-size: 11px; font-weight: 700; width: 42px; color: var(--accent-secondary);">PHYS</span>
             <div class="cm-boxes">
@@ -520,7 +554,7 @@ function renderModifiersSubTab(container, state) {
         </div>
 
         <div class="status-card" style="margin-bottom: 10px;">
-          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">PERSISTENT & TOGGLEABLE MODIFIERS</strong>
+          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">PERSISTENT &amp; TOGGLEABLE MODIFIERS</strong>
           <div class="form-row">
             <div class="form-group">
               <label>Vision Mode (Env +${mods.env.totalVisualTn} TN)</label>
@@ -552,7 +586,7 @@ function renderModifiersSubTab(container, state) {
               <input type="number" min="0" max="20" class="form-control" id="mod-recoil" value="${selectedEntity.recoil || 0}" ${!canControl ? 'disabled' : ''} />
             </div>
             <div class="form-group">
-              <label>Sustained Spells (+2 ea)</label>
+              <label>Sustained Spells (-2 Init / +2 TN)</label>
               <input type="number" min="0" max="10" class="form-control" id="mod-sustained" value="${selectedEntity.sustainedSpells || 0}" ${!canControl ? 'disabled' : ''} />
             </div>
             <div class="form-group">
@@ -568,7 +602,7 @@ function renderModifiersSubTab(container, state) {
         </div>
 
         <div class="status-card">
-          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">REFLEX & INITIATIVE ENHANCEMENTS</strong>
+          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">REFLEX &amp; INITIATIVE ENHANCEMENTS</strong>
           ${
             enhancements.length === 0
               ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">No reflex or initiative enhancements configured.</p>`
@@ -634,7 +668,6 @@ function renderModifiersSubTab(container, state) {
     }
   `;
 
-  // Global Environment listeners
   container.querySelector('#env-lighting')?.addEventListener('change', async (e) => {
     await updateSceneEnvironment({ lighting: e.target.value });
   });
@@ -647,14 +680,12 @@ function renderModifiersSubTab(container, state) {
     await updateSceneEnvironment({ backgroundCount: Number(e.target.value) || 0 });
   });
 
-  // Entity selector
   container.querySelector('#mod-entity-select')?.addEventListener('change', (e) => {
     setState({ selectedCombatantId: e.target.value });
   });
 
   if (!selectedEntity) return;
 
-  // Pool controls
   container.querySelectorAll('[data-pool-id]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       await adjustCombatantPool(
@@ -676,7 +707,6 @@ function renderModifiersSubTab(container, state) {
     });
   });
 
-  // Condition monitor boxes
   container.querySelectorAll('[data-cm-track]').forEach((box) => {
     box.addEventListener('click', async () => {
       const track = box.dataset.cmTrack;
@@ -694,7 +724,6 @@ function renderModifiersSubTab(container, state) {
     });
   });
 
-  // Situational & persistent toggles
   container.querySelector('#mod-vision')?.addEventListener('change', async (e) => {
     await patchEntity(selectedEntity.id, { vision: e.target.value });
   });
@@ -721,7 +750,6 @@ function renderModifiersSubTab(container, state) {
     await patchEntity(selectedEntity.id, { smartlinkActive: e.target.checked });
   });
 
-  // Reflex enhancements toggles / add / delete
   container.querySelectorAll('[data-enh-toggle-idx]').forEach((chk) => {
     chk.addEventListener('change', async () => {
       const idx = Number(chk.dataset.enhToggleIdx);
@@ -785,7 +813,7 @@ export function renderCombatTab(container, state) {
         Initiative
       </button>
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.MODIFIERS ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.MODIFIERS}">
-        Modifiers & Pools
+        Modifiers &amp; Pools
       </button>
     </div>
     <div id="combat-subtab-content"></div>
