@@ -3,8 +3,10 @@ import {
   ENHANCEMENT_SOURCES,
   ENHANCEMENT_SOURCE_LABELS,
   ENTITY_TYPE_LABELS,
+  FIRING_MODES,
   LIGHTING_LEVELS,
   MOVEMENT_LABELS,
+  RANGE_BANDS,
   VISION_LABELS,
   WEATHER_LEVELS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
@@ -15,6 +17,7 @@ import {
 import {
   adjustCombatantPool,
   advanceCombatPhase,
+  executeSR3Roll,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
@@ -31,14 +34,19 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
+import {
+  calculateAttackParameters,
+  calculateDamageAndSoak,
+  calculateDefenseParameters
+} from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
 import { createEnhancement } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 function renderConsumablePoolsStrip(entity, canControl) {
@@ -182,12 +190,17 @@ function renderInitiativeSubTab(container, state) {
                   <div style="display: flex; gap: 4px;">
                     ${
                       canControl
+                        ? `<button type="button" class="btn btn-sm" data-quick-attack="${escapeHtml(c.id)}" title="Resolve Attack with ${escapeHtml(c.name)}">Atk</button>`
+                        : ''
+                    }
+                    ${
+                      canControl
                         ? `<button type="button" class="btn btn-sm" data-open-mods="${escapeHtml(c.id)}" title="Open Modifiers & Condition Monitor">Mods</button>`
                         : ''
                     }
                     ${
                       canControl
-                        ? `<button type="button" class="btn btn-sm" data-roll-single-init="${escapeHtml(c.id)}" title="Roll Initiative for ${escapeHtml(c.name)}">Roll Init</button>`
+                        ? `<button type="button" class="btn btn-sm" data-roll-single-init="${escapeHtml(c.id)}" title="Roll Initiative for ${escapeHtml(c.name)}">Init</button>`
                         : ''
                     }
                   </div>
@@ -327,6 +340,24 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
+  container.querySelectorAll('[data-quick-attack]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setState({
+        combatSubTab: COMBAT_SUBTABS.RESOLVER,
+        combatResolver: {
+          ...state.combatResolver,
+          attackerId: btn.dataset.quickAttack,
+          stage: 'setup',
+          attackResult: null,
+          defenseResult: null,
+          soakResult: null,
+          damageApplied: false
+        }
+      });
+    });
+  });
+
   container.querySelectorAll('[data-open-mods]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -395,6 +426,591 @@ function renderInitiativeSubTab(container, state) {
         actions: createEmptyActionEconomy()
       });
     });
+  });
+}
+
+function renderResolverSubTab(container, state) {
+  const isGM = state.playerRole === 'GM';
+  const encounter = getEncounterState(state);
+  const allEntities = getAllSceneEntities(state);
+
+  const visibleEntities = isGM
+    ? allEntities
+    : allEntities.filter((e) => Boolean(e.isVisible) || (e.ownerId && e.ownerId === state.playerId));
+
+  if (visibleEntities.length === 0) {
+    container.innerHTML = `
+      <div class="status-card" style="color: var(--text-muted); text-align: center;">
+        Add combatants to the scene Roster before resolving attacks.
+      </div>
+    `;
+    return;
+  }
+
+  const res = state.combatResolver;
+  const attacker =
+    visibleEntities.find((e) => e.id === res.attackerId) ||
+    visibleEntities.find((e) => e.id === encounter.activeCombatantId) ||
+    visibleEntities[0];
+
+  const defender =
+    visibleEntities.find((e) => e.id === res.defenderId && e.id !== attacker.id) ||
+    visibleEntities.find((e) => e.id !== attacker.id) ||
+    visibleEntities[0];
+
+  const attackerPools = computeDerivedStats(attacker).pools || {};
+  const defenderPools = computeDerivedStats(defender).pools || {};
+  const maxAttackerPool = Math.min(
+    Number(res.skillRating) || 0,
+    Number(attackerPools.combat?.current) || 0
+  );
+  const clampedAttackerPool = Math.min(maxAttackerPool, Math.max(0, Number(res.attackerPoolDice) || 0));
+
+  const atkParams = calculateAttackParameters(attacker, defender, res, encounter.environment);
+  const defParams = calculateDefenseParameters(defender, res, encounter.environment);
+
+  const attackSuccesses = res.attackResult?.successes || 0;
+  const defenseSuccesses = res.defenseResult?.successes || 0;
+  const netAttackSuccesses = Math.max(0, attackSuccesses - defenseSuccesses);
+  const defenderWonOpposedMelee =
+    res.attackType === 'melee' &&
+    res.defenderMode === 'opposed' &&
+    res.defenseResult &&
+    defenseSuccesses > attackSuccesses;
+
+  const soakCalc = calculateDamageAndSoak({
+    defender,
+    attackType: res.attackType,
+    modifiedPower: atkParams.modeAdj.modifiedPower,
+    modifiedLevelIndex: atkParams.modeAdj.modifiedLevelIndex,
+    baseDamageType: res.damageType,
+    armorMod: res.armorMod,
+    calledShotBypassArmor: res.calledShot,
+    netAttackSuccesses: Math.max(1, netAttackSuccesses),
+    soakSuccesses: res.soakResult?.successes || 0
+  });
+
+  const updateRes = (patch) => {
+    setState({
+      combatResolver: {
+        ...state.combatResolver,
+        attackerId: attacker.id,
+        defenderId: defender.id,
+        ...patch
+      }
+    });
+  };
+
+  container.innerHTML = `
+    <div class="status-card" style="margin-bottom: 10px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">1. ATTACK SETUP & ROLL</strong>
+        <div style="display: flex; gap: 4px;">
+          <button type="button" class="btn btn-sm ${res.attackType === 'ranged' ? 'btn-primary' : ''}" data-atk-mode="ranged">Ranged</button>
+          <button type="button" class="btn btn-sm ${res.attackType === 'melee' ? 'btn-primary' : ''}" data-atk-mode="melee">Melee</button>
+          <button type="button" class="btn btn-sm" id="btn-reset-resolver" title="Reset Attack Sequence">Reset</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Attacker (Pool: ${attackerPools.combat?.current ?? 0}/${attackerPools.combat?.max ?? 0})</label>
+          <select class="form-control" id="res-attacker">
+            ${visibleEntities
+              .map(
+                (e) =>
+                  `<option value="${escapeHtml(e.id)}" ${attacker.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Target / Defender (Pool: ${defenderPools.combat?.current ?? 0}/${defenderPools.combat?.max ?? 0})</label>
+          <select class="form-control" id="res-defender">
+            ${visibleEntities
+              .map(
+                (e) =>
+                  `<option value="${escapeHtml(e.id)}" ${defender.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Weapon / Attack Name</label>
+          <input type="text" class="form-control" id="res-weapon" value="${escapeHtml(res.weaponName)}" />
+        </div>
+        <div class="form-group">
+          <label>Base Damage Code</label>
+          <input type="text" class="form-control" id="res-damage-code" value="${escapeHtml(res.damageCode)}" placeholder="e.g. 9M, 7M, 10S" />
+        </div>
+        <div class="form-group">
+          <label>Damage Track</label>
+          <select class="form-control" id="res-damage-type">
+            <option value="physical" ${res.damageType === 'physical' ? 'selected' : ''}>Physical</option>
+            <option value="stun" ${res.damageType === 'stun' ? 'selected' : ''}>Stun</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Weapon Skill Dice</label>
+          <input type="number" min="1" max="20" class="form-control" id="res-skill" value="${res.skillRating}" />
+        </div>
+        <div class="form-group">
+          <label>Spend Combat Pool (Max ${maxAttackerPool})</label>
+          <input type="number" min="0" max="${maxAttackerPool}" class="form-control" id="res-atk-pool" value="${clampedAttackerPool}" />
+        </div>
+        <div class="form-group">
+          <label>Armor Mod (AP / Bypass)</label>
+          <input type="number" min="-10" max="10" class="form-control" id="res-armor-mod" value="${res.armorMod}" title="e.g. -2 for APDS / Flechette" />
+        </div>
+      </div>
+
+      ${
+        res.attackType === 'ranged'
+          ? `
+        <div class="form-row">
+          <div class="form-group">
+            <label>Firing Mode</label>
+            <select class="form-control" id="res-firing-mode">
+              ${FIRING_MODES.map(
+                (m) => `<option value="${m.id}" ${res.firingMode === m.id ? 'selected' : ''}>${m.label}</option>`
+              ).join('')}
+            </select>
+          </div>
+          ${
+            res.firingMode === 'fa'
+              ? `
+            <div class="form-group">
+              <label>FA Rounds (4–10)</label>
+              <input type="number" min="4" max="10" class="form-control" id="res-fa-rounds" value="${res.faRounds}" />
+            </div>
+          `
+              : ''
+          }
+          <div class="form-group">
+            <label>Recoil Comp (RC)</label>
+            <input type="number" min="0" max="10" class="form-control" id="res-rc" value="${res.recoilComp}" />
+          </div>
+          <div class="form-group">
+            <label>Range Band</label>
+            <select class="form-control" id="res-range">
+              ${RANGE_BANDS.map(
+                (r) => `<option value="${r.id}" ${res.rangeBand === r.id ? 'selected' : ''}>${r.label}</option>`
+              ).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Target Cover (+TN)</label>
+            <select class="form-control" id="res-cover">
+              <option value="0" ${Number(res.coverMod) === 0 ? 'selected' : ''}>None (+0)</option>
+              <option value="2" ${Number(res.coverMod) === 2 ? 'selected' : ''}>Light Cover 25% (+2)</option>
+              <option value="4" ${Number(res.coverMod) === 4 ? 'selected' : ''}>Partial Cover 50% (+4)</option>
+              <option value="8" ${Number(res.coverMod) === 8 ? 'selected' : ''}>Blind Fire (+8)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Take Aim Actions (-1 ea)</label>
+            <input type="number" min="0" max="3" class="form-control" id="res-aim" value="${res.aimActions}" ${attacker.smartlinkActive ? 'disabled title="Cannot combine Take Aim with Smartlink"' : ''} />
+          </div>
+          <div class="form-group">
+            <label>Friends in Melee (+2 ea)</label>
+            <input type="number" min="0" max="6" class="form-control" id="res-friends" value="${res.friendsInMelee}" />
+          </div>
+        </div>
+      `
+          : `
+        <div class="form-row">
+          <div class="form-group">
+            <label>Reach Diff (+Atk / -Def)</label>
+            <input type="number" min="-4" max="4" class="form-control" id="res-reach" value="${res.reachDiff}" />
+          </div>
+          <div class="form-group" style="justify-content: center;">
+            <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; margin-top: 14px;">
+              <input type="checkbox" id="res-called-shot" ${res.calledShot ? 'checked' : ''} />
+              Called Shot (+4 TN, Bypass Armor)
+            </label>
+          </div>
+        </div>
+      `
+      }
+
+      ${
+        res.attackType === 'ranged'
+          ? `
+        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer;">
+          <input type="checkbox" id="res-called-shot" ${res.calledShot ? 'checked' : ''} />
+          Called Shot (+4 TN — Bypass Armor)
+        </label>
+      `
+          : ''
+      }
+
+      <div style="background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; font-size: 11px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+          <span><strong>Effective Attack TN:</strong> <span style="color: var(--accent-primary); font-family: var(--font-mono); font-size: 13px;">${atkParams.effectiveTn}</span></span>
+          <span><strong>Burst/Modified Damage:</strong> <span style="color: var(--accent-amber); font-family: var(--font-mono); font-size: 13px;">${atkParams.modeAdj.modifiedCode}</span></span>
+        </div>
+        <div style="color: var(--text-muted); font-family: var(--font-mono); font-size: 10px;">
+          ${atkParams.breakdown.join(' • ')}
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="btn-roll-attack" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        ROLL ATTACK (${Number(res.skillRating) + clampedAttackerPool}D6 vs TN ${atkParams.effectiveTn})
+      </button>
+
+      ${
+        res.attackResult
+          ? `
+        <div style="margin-top: 8px; padding: 6px 8px; border-radius: 4px; background: rgba(0, 240, 255, 0.08); border: 1px solid var(--accent-primary); display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 12px;">
+            <strong>Attack Result:</strong> [${res.attackResult.dice.join(', ')}]
+          </span>
+          <span class="badge" style="color: ${res.attackResult.successes > 0 ? 'var(--accent-green)' : 'var(--accent-secondary)'};">
+            ${res.attackResult.isGlitch ? 'CRITICAL GLITCH!' : `${res.attackResult.successes} SUCCESS${res.attackResult.successes === 1 ? '' : 'ES'}`}
+          </span>
+        </div>
+      `
+          : ''
+      }
+    </div>
+
+    ${
+      res.attackResult && res.attackResult.successes > 0
+        ? `
+      <div class="status-card" style="margin-bottom: 10px;">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary); display: block; margin-bottom: 8px;">
+          2. DEFENDER ${res.attackType === 'ranged' ? 'DODGE' : 'MELEE DEFENSE'} TEST
+        </strong>
+
+        ${
+          res.attackType === 'melee'
+            ? `
+          <div class="form-row">
+            <div class="form-group">
+              <label>Defense Mode</label>
+              <select class="form-control" id="res-def-mode">
+                <option value="opposed" ${res.defenderMode === 'opposed' ? 'selected' : ''}>Opposed Melee Test</option>
+                <option value="full_defense" ${res.defenderMode === 'full_defense' ? 'selected' : ''}>Full Defense (Combat Pool vs TN 4)</option>
+              </select>
+            </div>
+            ${
+              res.defenderMode === 'opposed'
+                ? `
+              <div class="form-group">
+                <label>${res.defenderDefaulting ? 'Default Attribute (STR/QCK)' : 'Defender Melee Skill'}</label>
+                <input type="number" min="1" max="20" class="form-control" id="res-def-skill" value="${res.defenderSkill}" />
+              </div>
+            `
+                : ''
+            }
+          </div>
+          ${
+            res.defenderMode === 'opposed'
+              ? `
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer;">
+              <input type="checkbox" id="res-def-defaulting" ${res.defenderDefaulting ? 'checked' : ''} />
+              Defaulting to Attribute (+4 TN, 0 Combat Pool allowed)
+            </label>
+          `
+              : ''
+          }
+        `
+            : ''
+        }
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Defender Combat Pool Dice (Avail: ${defenderPools.combat?.current ?? 0})</label>
+            <input type="number" min="0" max="${defenderPools.combat?.current ?? 0}" class="form-control" id="res-def-pool" value="${Math.min(defenderPools.combat?.current ?? 0, Number(res.defenderPoolDice) || 0)}" ${res.attackType === 'melee' && res.defenderMode === 'opposed' && res.defenderDefaulting ? 'disabled' : ''} />
+          </div>
+          <div class="form-group">
+            <label>Defense TN (${defParams.breakdown.join(', ')})</label>
+            <input type="text" class="form-control" value="TN ${defParams.effectiveTn} (${defParams.totalDice}D6)" disabled />
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="btn-roll-defense" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+          ROLL DEFENSE (${defParams.totalDice}D6 vs TN ${defParams.effectiveTn})
+        </button>
+
+        ${
+          res.defenseResult
+            ? `
+          <div style="margin-top: 8px; padding: 6px 8px; border-radius: 4px; background: var(--bg-input); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+            <span style="font-size: 12px;">
+              <strong>Defense Roll:</strong> [${res.defenseResult.dice.join(', ')}] (${defenseSuccesses} succ)
+            </span>
+            <span class="badge" style="color: ${netAttackSuccesses > 0 ? 'var(--accent-secondary)' : 'var(--accent-green)'};">
+              ${
+                defenderWonOpposedMelee
+                  ? `DEFENDER COUNTER-STRIKES (+${defenseSuccesses - attackSuccesses} NET)!`
+                  : netAttackSuccesses > 0
+                    ? `HIT! ${netAttackSuccesses} NET SUCCESS${netAttackSuccesses === 1 ? '' : 'ES'}`
+                    : 'ATTACK EVADED / TIED!'
+              }
+            </span>
+          </div>
+        `
+            : ''
+        }
+      </div>
+    `
+        : ''
+    }
+
+    ${
+      res.attackResult && res.attackResult.successes > 0 && res.defenseResult && netAttackSuccesses > 0
+        ? `
+      <div class="status-card">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-secondary); display: block; margin-bottom: 8px;">
+          3. DAMAGE RESISTANCE ("SOAK") & STAGING
+        </strong>
+
+        <div style="background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; font-size: 11px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
+            <span><strong>Staged Attack:</strong> <span style="color: var(--accent-amber); font-family: var(--font-mono);">${soakCalc.stagedPower}${soakCalc.stagedLevel} (${soakCalc.finalDamageType.toUpperCase()})</span></span>
+            <span><strong>Resistance TN:</strong> <span style="color: var(--accent-primary); font-family: var(--font-mono);">${soakCalc.resistanceTn}</span></span>
+          </div>
+          <div style="color: var(--text-muted); font-family: var(--font-mono); font-size: 10px;">
+            Power ${soakCalc.stagedPower} - Effective Armor ${soakCalc.effectiveArmor} (Base ${soakCalc.rawArmor}) = TN ${soakCalc.resistanceTn}
+            ${soakCalc.convertedToStun ? ' • ARMOR >= POWER: CONVERTED TO STUN!' : ''}
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Defender Body Dice</label>
+            <input type="text" class="form-control" value="${soakCalc.defenderBody}D6" disabled />
+          </div>
+          <div class="form-group">
+            <label>Soak Combat Pool Dice (Avail: ${defenderPools.combat?.current ?? 0})</label>
+            <input type="number" min="0" max="${defenderPools.combat?.current ?? 0}" class="form-control" id="res-soak-pool" value="${Math.min(defenderPools.combat?.current ?? 0, Number(res.soakPoolDice) || 0)}" />
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="btn-roll-soak" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+          ROLL DAMAGE RESISTANCE (${soakCalc.defenderBody + Math.min(defenderPools.combat?.current ?? 0, Number(res.soakPoolDice) || 0)}D6 vs TN ${soakCalc.resistanceTn})
+        </button>
+
+        ${
+          res.soakResult
+            ? `
+          <div style="margin-top: 8px; padding: 8px; border-radius: 4px; background: rgba(255, 42, 109, 0.1); border: 1px solid var(--accent-secondary);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span style="font-size: 12px;">
+                <strong>Soak Roll:</strong> [${res.soakResult.dice.join(', ')}] (${res.soakResult.successes} succ)
+              </span>
+              <span class="badge" style="color: ${soakCalc.boxesToApply > 0 ? 'var(--accent-secondary)' : 'var(--accent-green)'}; font-size: 11px;">
+                ${soakCalc.finalLevelLabel} (${soakCalc.finalDamageType.toUpperCase()})
+              </span>
+            </div>
+
+            ${
+              soakCalc.boxesToApply > 0
+                ? `
+              <button type="button" class="btn btn-danger" id="btn-apply-damage" style="width: 100%;" ${res.damageApplied ? 'disabled' : ''}>
+                ${
+                  res.damageApplied
+                    ? `✓ APPLIED ${soakCalc.boxesToApply} ${soakCalc.finalDamageType.toUpperCase()} BOXES TO ${escapeHtml(defender.name.toUpperCase())}`
+                    : `APPLY ${soakCalc.boxesToApply} ${soakCalc.finalDamageType.toUpperCase()} BOXES TO ${escapeHtml(defender.name.toUpperCase())}`
+                }
+              </button>
+            `
+                : `<p style="font-size: 11px; color: var(--accent-green); text-align: center;">Target soaked all damage!</p>`
+            }
+          </div>
+        `
+            : ''
+        }
+      </div>
+    `
+        : ''
+    }
+  `;
+
+  // Attack mode & reset
+  container.querySelectorAll('[data-atk-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.atkMode;
+      updateRes({
+        attackType: mode,
+        defenderMode: mode === 'melee' ? 'opposed' : 'dodge',
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
+      });
+    });
+  });
+
+  container.querySelector('#btn-reset-resolver')?.addEventListener('click', () => {
+    updateRes({
+      attackResult: null,
+      defenseResult: null,
+      soakResult: null,
+      damageApplied: false
+    });
+  });
+
+  // Setup input bindings
+  container.querySelector('#res-attacker')?.addEventListener('change', (e) => {
+    updateRes({ attackerId: e.target.value, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
+  });
+  container.querySelector('#res-defender')?.addEventListener('change', (e) => {
+    updateRes({ defenderId: e.target.value, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
+  });
+  container.querySelector('#res-weapon')?.addEventListener('change', (e) => updateRes({ weaponName: e.target.value }));
+  container.querySelector('#res-damage-code')?.addEventListener('change', (e) => updateRes({ damageCode: e.target.value }));
+  container.querySelector('#res-damage-type')?.addEventListener('change', (e) => updateRes({ damageType: e.target.value }));
+  container.querySelector('#res-skill')?.addEventListener('change', (e) => updateRes({ skillRating: Math.max(1, Number(e.target.value) || 1) }));
+  container.querySelector('#res-atk-pool')?.addEventListener('change', (e) => updateRes({ attackerPoolDice: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#res-armor-mod')?.addEventListener('change', (e) => updateRes({ armorMod: Number(e.target.value) || 0 }));
+  container.querySelector('#res-firing-mode')?.addEventListener('change', (e) => updateRes({ firingMode: e.target.value }));
+  container.querySelector('#res-fa-rounds')?.addEventListener('change', (e) => updateRes({ faRounds: Math.max(4, Math.min(10, Number(e.target.value) || 6)) }));
+  container.querySelector('#res-rc')?.addEventListener('change', (e) => updateRes({ recoilComp: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#res-range')?.addEventListener('change', (e) => updateRes({ rangeBand: e.target.value }));
+  container.querySelector('#res-cover')?.addEventListener('change', (e) => updateRes({ coverMod: Number(e.target.value) || 0 }));
+  container.querySelector('#res-aim')?.addEventListener('change', (e) => updateRes({ aimActions: Math.max(0, Math.min(3, Number(e.target.value) || 0)) }));
+  container.querySelector('#res-friends')?.addEventListener('change', (e) => updateRes({ friendsInMelee: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#res-reach')?.addEventListener('change', (e) => updateRes({ reachDiff: Number(e.target.value) || 0 }));
+  container.querySelector('#res-called-shot')?.addEventListener('change', (e) => updateRes({ calledShot: e.target.checked }));
+
+  // Step 1: Roll Attack
+  container.querySelector('#btn-roll-attack')?.addEventListener('click', async () => {
+    const skill = Math.max(1, Number(container.querySelector('#res-skill')?.value) || res.skillRating);
+    const pool = Math.min(maxAttackerPool, Math.max(0, Number(container.querySelector('#res-atk-pool')?.value) || 0));
+    const totalDice = skill + pool;
+
+    if (pool > 0) {
+      await adjustCombatantPool(attacker.id, 'combat', -pool);
+    }
+
+    if (res.attackType === 'ranged' && atkParams.modeAdj.recoilAdded > 0) {
+      await patchEntity(attacker.id, (curr) => ({
+        ...curr,
+        recoil: (Number(curr.recoil) || 0) + atkParams.modeAdj.recoilAdded
+      }));
+    }
+
+    const result = await executeSR3Roll({
+      diceCount: totalDice,
+      baseTn: atkParams.effectiveTn,
+      tnModifier: 0,
+      testType: 'success',
+      ruleOfSix: true,
+      label: `${attacker.name} — ${res.weaponName} Attack (${atkParams.modeAdj.modifiedCode})`,
+      rollTarget: state.diceForm?.rollTarget || 'everyone'
+    });
+
+    updateRes({
+      skillRating: skill,
+      attackerPoolDice: pool,
+      attackResult: result,
+      defenseResult: null,
+      soakResult: null,
+      damageApplied: false
+    });
+  });
+
+  // Step 2 bindings & Roll Defense
+  container.querySelector('#res-def-mode')?.addEventListener('change', (e) => updateRes({ defenderMode: e.target.value, defenseResult: null, soakResult: null }));
+  container.querySelector('#res-def-skill')?.addEventListener('change', (e) => updateRes({ defenderSkill: Math.max(1, Number(e.target.value) || 1) }));
+  container.querySelector('#res-def-defaulting')?.addEventListener('change', (e) => updateRes({ defenderDefaulting: e.target.checked }));
+  container.querySelector('#res-def-pool')?.addEventListener('change', (e) => updateRes({ defenderPoolDice: Math.max(0, Number(e.target.value) || 0) }));
+
+  container.querySelector('#btn-roll-defense')?.addEventListener('click', async () => {
+    const latestDefPool = Math.min(
+      defenderPools.combat?.current ?? 0,
+      Math.max(0, Number(container.querySelector('#res-def-pool')?.value) || 0)
+    );
+    const latestRes = {
+      ...res,
+      defenderPoolDice: latestDefPool,
+      defenderSkill: Number(container.querySelector('#res-def-skill')?.value) || res.defenderSkill,
+      defenderDefaulting: Boolean(container.querySelector('#res-def-defaulting')?.checked)
+    };
+    const latestDefParams = calculateDefenseParameters(defender, latestRes, encounter.environment);
+
+    if (latestDefParams.poolDiceSpent > 0) {
+      await adjustCombatantPool(defender.id, 'combat', -latestDefParams.poolDiceSpent);
+    }
+
+    const result = await executeSR3Roll({
+      diceCount: latestDefParams.totalDice,
+      baseTn: latestDefParams.effectiveTn,
+      tnModifier: 0,
+      testType: 'success',
+      ruleOfSix: true,
+      label: `${defender.name} — ${res.attackType === 'ranged' ? 'Dodge' : 'Melee Defense'}`,
+      rollTarget: state.diceForm?.rollTarget || 'everyone'
+    });
+
+    updateRes({
+      ...latestRes,
+      defenseResult: result,
+      soakResult: null,
+      damageApplied: false
+    });
+  });
+
+  // Step 3 bindings & Roll Soak
+  container.querySelector('#res-soak-pool')?.addEventListener('change', (e) => updateRes({ soakPoolDice: Math.max(0, Number(e.target.value) || 0) }));
+
+  container.querySelector('#btn-roll-soak')?.addEventListener('click', async () => {
+    const soakPool = Math.min(
+      defenderPools.combat?.current ?? 0,
+      Math.max(0, Number(container.querySelector('#res-soak-pool')?.value) || 0)
+    );
+    const totalSoakDice = soakCalc.defenderBody + soakPool;
+
+    if (soakPool > 0) {
+      await adjustCombatantPool(defender.id, 'combat', -soakPool);
+    }
+
+    const result = await executeSR3Roll({
+      diceCount: totalSoakDice,
+      baseTn: soakCalc.resistanceTn,
+      tnModifier: 0,
+      testType: 'success',
+      ruleOfSix: true,
+      label: `${defender.name} — Damage Resistance (${soakCalc.stagedPower}${soakCalc.stagedLevel})`,
+      rollTarget: state.diceForm?.rollTarget || 'everyone'
+    });
+
+    updateRes({
+      soakPoolDice: soakPool,
+      soakResult: result,
+      damageApplied: false
+    });
+  });
+
+  // Apply Final Staged Damage Boxes to Defender Condition Monitor
+  container.querySelector('#btn-apply-damage')?.addEventListener('click', async () => {
+    if (res.damageApplied || soakCalc.boxesToApply <= 0) return;
+    const track = soakCalc.finalDamageType === 'stun' ? 'stun' : 'physical';
+
+    await patchEntity(defender.id, (curr) => {
+      const currentBoxes = Number(curr.condition?.[track]) || 0;
+      const nextBoxes = Math.min(10, currentBoxes + soakCalc.boxesToApply);
+      return {
+        ...curr,
+        condition: {
+          ...(curr.condition || { physical: 0, stun: 0 }),
+          [track]: nextBoxes
+        }
+      };
+    });
+
+    updateRes({ damageApplied: true });
   });
 }
 
@@ -554,7 +1170,7 @@ function renderModifiersSubTab(container, state) {
         </div>
 
         <div class="status-card" style="margin-bottom: 10px;">
-          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">PERSISTENT &amp; TOGGLEABLE MODIFIERS</strong>
+          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">PERSISTENT & TOGGLEABLE MODIFIERS</strong>
           <div class="form-row">
             <div class="form-group">
               <label>Vision Mode (Env +${mods.env.totalVisualTn} TN)</label>
@@ -602,7 +1218,7 @@ function renderModifiersSubTab(container, state) {
         </div>
 
         <div class="status-card">
-          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">REFLEX &amp; INITIATIVE ENHANCEMENTS</strong>
+          <strong style="font-size: 11px; color: var(--accent-primary); display: block; margin-bottom: 6px;">REFLEX & INITIATIVE ENHANCEMENTS</strong>
           ${
             enhancements.length === 0
               ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">No reflex or initiative enhancements configured.</p>`
@@ -800,7 +1416,7 @@ export function renderCombatTab(container, state) {
       <div class="status-card">
         <p><strong>No Active Scene</strong></p>
         <p style="color: var(--text-muted); margin-top: 6px;">
-          Open or select a scene in Owlbear Rodeo to track Initiative, Modifiers, and Combat Turns.
+          Open or select a scene in Owlbear Rodeo to track Initiative, Resolve Attacks, and manage Modifiers.
         </p>
       </div>
     `;
@@ -812,8 +1428,11 @@ export function renderCombatTab(container, state) {
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.INITIATIVE ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.INITIATIVE}">
         Initiative
       </button>
+      <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.RESOLVER ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.RESOLVER}">
+        Resolve Attack
+      </button>
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.MODIFIERS ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.MODIFIERS}">
-        Modifiers &amp; Pools
+        Modifiers & Pools
       </button>
     </div>
     <div id="combat-subtab-content"></div>
@@ -828,6 +1447,8 @@ export function renderCombatTab(container, state) {
   const subContent = container.querySelector('#combat-subtab-content');
   if (state.combatSubTab === COMBAT_SUBTABS.INITIATIVE) {
     renderInitiativeSubTab(subContent, state);
+  } else if (state.combatSubTab === COMBAT_SUBTABS.RESOLVER) {
+    renderResolverSubTab(subContent, state);
   } else {
     renderModifiersSubTab(subContent, state);
   }
