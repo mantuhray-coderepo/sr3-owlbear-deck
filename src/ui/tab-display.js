@@ -56,7 +56,7 @@ export function renderDisplayTab(container, state) {
           <span>
             <strong>Enable Token Status Attachments</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
-              Attaches name &amp; wound/stun bar beneath linked tokens; auto-scales on resize and hides when token is hidden.
+              Attaches stacked wound bars &amp; name beneath linked tokens; auto-scales on resize and hides when token is hidden.
             </span>
           </span>
           <input type="checkbox" id="cfg-show-status" ${cfg.showTokenStatus ? 'checked' : ''} />
@@ -66,7 +66,7 @@ export function renderDisplayTab(container, state) {
           <span>
             <strong>Display Token Name</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
-              Shows the roster entity's name above the condition line.
+              Shows the roster entity's name centered below the condition bars.
             </span>
           </span>
           <input type="checkbox" id="cfg-show-name" ${cfg.showTokenName ? 'checked' : ''} ${!cfg.showTokenStatus ? 'disabled' : ''} />
@@ -74,9 +74,9 @@ export function renderDisplayTab(container, state) {
 
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; opacity: ${cfg.showTokenStatus ? '1' : '0.5'};">
           <span>
-            <strong>Display Physical &amp; Stun Status</strong>
+            <strong>Display Physical (Red) &amp; Stun (Orange) Bars</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
-              Shows live Physical &amp; Stun boxes and wound severity (e.g., P: 3/10 (M +2) | S: 0).
+              Bars start empty at 0 wounds and fill from left to right as Physical and Stun boxes accumulate.
             </span>
           </span>
           <input type="checkbox" id="cfg-show-wound" ${cfg.showWoundStun ? 'checked' : ''} ${!cfg.showTokenStatus ? 'disabled' : ''} />
@@ -84,9 +84,9 @@ export function renderDisplayTab(container, state) {
 
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; opacity: ${cfg.showTokenStatus && cfg.showWoundStun ? '1' : '0.5'};">
           <span>
-            <strong>Show Status When Uninjured (P: 0 | S: 0)</strong>
+            <strong>Show Empty Bar Frames When Uninjured</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
-              Uncheck to display the wound/stun line only after a token takes damage.
+              Uncheck to hide the bar tracks until a token takes at least 1 box of Physical or Stun damage.
             </span>
           </span>
           <input type="checkbox" id="cfg-show-uninjured" ${cfg.showWhenUninjured ? 'checked' : ''} ${!cfg.showTokenStatus || !cfg.showWoundStun ? 'disabled' : ''} />
