@@ -6,9 +6,10 @@ import { renderCombatTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/ta
 import { renderDiceTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-dice.js';
 import { renderMatrixTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-matrix.js';
 import { renderAstralTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-astral.js';
+import { renderDisplayTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-display.js';
 import { renderModals } from 'https://sr3-owlbear-deck.onrender.com/src/ui/modals.js';
 
-function renderTabBar(container, activeTab) {
+function renderTabBar(container, state) {
   const tabs = [
     { id: TABS.ROSTER, label: 'Roster' },
     { id: TABS.COMBAT, label: 'Combat' },
@@ -17,10 +18,14 @@ function renderTabBar(container, activeTab) {
     { id: TABS.ASTRAL, label: 'Astral' }
   ];
 
+  if (state.playerRole === 'GM') {
+    tabs.push({ id: TABS.DISPLAY, label: 'Display' });
+  }
+
   container.innerHTML = tabs
     .map(
       (tab) => `
-        <button class="tab-btn ${activeTab === tab.id ? 'active' : ''}" data-tab="${tab.id}">
+        <button class="tab-btn ${state.activeTab === tab.id ? 'active' : ''}" data-tab="${tab.id}">
           ${tab.label}
         </button>
       `
@@ -41,7 +46,7 @@ function renderApp(state) {
   const modalEl = document.getElementById('modal-root');
 
   renderHeader(headerEl, state);
-  renderTabBar(tabBarEl, state.activeTab);
+  renderTabBar(tabBarEl, state);
 
   if (state.activeTab === TABS.ROSTER) {
     renderRosterTab(contentEl, state);
@@ -53,6 +58,8 @@ function renderApp(state) {
     renderMatrixTab(contentEl, state);
   } else if (state.activeTab === TABS.ASTRAL) {
     renderAstralTab(contentEl, state);
+  } else if (state.activeTab === TABS.DISPLAY) {
+    renderDisplayTab(contentEl, state);
   }
 
   renderModals(modalEl, state);
