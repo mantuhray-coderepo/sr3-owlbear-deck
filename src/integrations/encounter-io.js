@@ -38,6 +38,7 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     initiativeDice: 1,
     initiativeRoll: 0,
     initiativeScore: 0,
+    rolledPenalty: 0,
     enhancements: [],
     vision: VISION_MODES.NORMAL,
     movement: MOVEMENT_MODES.STATIONARY,
@@ -46,6 +47,8 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     sustainedSpells: 0,
     tempInitMod: 0,
     customTnMod: 0,
+    astralState: 'physical', // 'physical' | 'perceiving' | 'projecting'
+    spirits: [],
     actions: createEmptyActionEconomy(),
     condition: { physical: 0, stun: 0 },
     notes: ''
@@ -140,6 +143,7 @@ export function normalizeImportedEntity(raw) {
     inInitiative: Boolean(raw.inInitiative),
     initiativeRoll: Number(raw.initiativeRoll) || 0,
     initiativeScore: Number(raw.initiativeScore) || 0,
+    rolledPenalty: Number(raw.rolledPenalty) || 0,
     vision: Object.values(VISION_MODES).includes(raw.vision) ? raw.vision : VISION_MODES.NORMAL,
     movement: Object.values(MOVEMENT_MODES).includes(raw.movement)
       ? raw.movement
@@ -149,6 +153,10 @@ export function normalizeImportedEntity(raw) {
     sustainedSpells: Number(raw.sustainedSpells) || 0,
     tempInitMod: Number(raw.tempInitMod) || 0,
     customTnMod: Number(raw.customTnMod) || 0,
+    astralState: ['physical', 'perceiving', 'projecting'].includes(raw.astralState)
+      ? raw.astralState
+      : 'physical',
+    spirits: Array.isArray(raw.spirits) ? raw.spirits : [],
     enhancements: Array.isArray(raw.enhancements)
       ? raw.enhancements.map((e) => createEnhancement(e))
       : [],
@@ -162,7 +170,6 @@ export function normalizeImportedEntity(raw) {
     }
   };
 
-  // Migrate legacy flat reactionMod / extra initiativeDice into an enhancement entry if none exist
   if (
     normalized.enhancements.length === 0 &&
     (type === ENTITY_TYPES.PC || type === ENTITY_TYPES.NPC || type === ENTITY_TYPES.CRITTER)
