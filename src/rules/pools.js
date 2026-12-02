@@ -1,4 +1,5 @@
 import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import { getActiveEnhancementTotals } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 
 export function computeDerivedStats(entity) {
   const type = entity.type || ENTITY_TYPES.NPC;
@@ -10,9 +11,12 @@ export function computeDerivedStats(entity) {
     const w = Number(attrs.willpower) || 1;
     const c = Number(attrs.charisma) || 1;
     const m = Number(attrs.magic) || 0;
+
+    const enh = getActiveEnhancementTotals(entity);
     const baseReaction = Math.floor((q + i) / 2);
-    const reactionMod = Number(attrs.reactionMod) || 0;
-    const totalReaction = baseReaction + reactionMod;
+    const legacyReactionMod = Number(attrs.reactionMod) || 0;
+    const totalReaction = baseReaction + legacyReactionMod + enh.reactionMod;
+    const totalInitDice = Math.max(1, (Number(entity.initiativeDice) || 1) + enh.initDiceMod);
 
     const armor = entity.armor || {};
     const maxArmor = Math.max(Number(armor.ballistic) || 0, Number(armor.impact) || 0);
@@ -24,13 +28,22 @@ export function computeDerivedStats(entity) {
     const vcrRating = Number(entity.rigging?.vcrRating) || 0;
     const controlPoolMax = vcrRating > 0 ? totalReaction + vcrRating * 2 : 0;
 
+    const clampPool = (existing, max) => {
+      if (!existing) return { current: max, max };
+      return {
+        current: Math.min(max, Math.max(0, Number(existing.current) ?? max)),
+        max
+      };
+    };
+
     return {
       reaction: totalReaction,
+      initiativeDice: totalInitDice,
       pools: {
-        combat: { current: entity.pools?.combat?.current ?? combatPoolMax, max: combatPoolMax },
-        spell: { current: entity.pools?.spell?.current ?? spellPoolMax, max: spellPoolMax },
-        astral: { current: entity.pools?.astral?.current ?? astralPoolMax, max: astralPoolMax },
-        control: { current: entity.pools?.control?.current ?? controlPoolMax, max: controlPoolMax }
+        combat: clampPool(entity.pools?.combat, combatPoolMax),
+        spell: clampPool(entity.pools?.spell, spellPoolMax),
+        astral: clampPool(entity.pools?.astral, astralPoolMax),
+        control: clampPool(entity.pools?.control, controlPoolMax)
       }
     };
   }
@@ -41,17 +54,23 @@ export function computeDerivedStats(entity) {
     const response = Number(entity.deck?.responseIncrease) || 0;
     const hackingPoolMax = Math.floor((i + mpcp) / 3);
     const matrixReaction = i + response * 2;
+    const existing = entity.pools?.hacking;
 
     return {
       reaction: matrixReaction,
+      initiativeDice: 1 + response,
       pools: {
-        hacking: { current: entity.pools?.hacking?.current ?? hackingPoolMax, max: hackingPoolMax }
+        hacking: {
+          current: existing ? Math.min(hackingPoolMax, Math.max(0, Number(existing.current) ?? hackingPoolMax)) : hackingPoolMax,
+          max: hackingPoolMax
+        }
       }
     };
   }
 
   return {
     reaction: Number(entity.attributes?.reaction) || 0,
+    initiativeDice: Number(entity.initiativeDice) || 1,
     pools: entity.pools || {}
   };
 }
@@ -64,6 +83,7 @@ export function refreshCombatantPools(combatant) {
   }
   return {
     ...combatant,
+    derived,
     pools: refreshedPools
   };
 }
