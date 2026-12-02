@@ -1,4 +1,8 @@
-import { ROLL_ENGINES, TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import {
+  COMBAT_SUBTABS,
+  ROLL_ENGINES,
+  TABS
+} from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 
 const state = {
   ready: false,
@@ -8,8 +12,10 @@ const state = {
   playerRole: 'PLAYER',
   players: [],
   activeTab: TABS.ROSTER,
+  combatSubTab: COMBAT_SUBTABS.INITIATIVE,
   rosterFilter: 'all',
   expandedIds: [],
+  expandedInitIds: [],
   items: [],
   sceneMetadata: {},
   modal: null,
@@ -21,7 +27,7 @@ const state = {
     diceCount: 6,
     baseTn: 4,
     tnModifier: 0,
-    testType: 'success', // 'success' | 'open' | 'initiative'
+    testType: 'success',
     ruleOfSix: true,
     rollTarget: 'everyone'
   }
@@ -46,6 +52,16 @@ export function toggleExpandedId(id) {
     current.add(id);
   }
   setState({ expandedIds: Array.from(current) });
+}
+
+export function toggleExpandedInitId(id) {
+  const current = new Set(state.expandedInitIds);
+  if (current.has(id)) {
+    current.delete(id);
+  } else {
+    current.add(id);
+  }
+  setState({ expandedInitIds: Array.from(current) });
 }
 
 export function subscribe(listener) {
