@@ -103,7 +103,8 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
       const meta = item.metadata?.[ATTACHMENT_METADATA_KEY];
       if (meta && meta.kind === 'status_label') {
         const parentToken = itemsById.get(meta.tokenId);
-        if (!parentToken) {
+        // Also recreate any legacy attachment created without textType === 'PLAIN'
+        if (!parentToken || item.text?.type !== 'PLAIN') {
           orphanedAttachmentIds.push(item.id);
         } else {
           existingAttachmentsByTokenId.set(meta.tokenId, item);
@@ -139,6 +140,7 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
         if (!existing) {
           const textItem = buildText()
             .position(targetPos)
+            .textType('PLAIN')
             .plainText(textContent)
             .attachedTo(token.id)
             .disableAttachmentBehavior(['ROTATION', 'SCALE'])
@@ -154,7 +156,6 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
             })
             .build();
 
-          // Configure TextStyle properties directly on the built item per OBR SDK v3 schema
           textItem.text.style = {
             ...textItem.text.style,
             fillColor: targetColor,
@@ -213,6 +214,7 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
           item.position = patch.targetPos;
           item.visible = patch.shouldBeVisible;
           if (item.text) {
+            item.text.type = 'PLAIN';
             item.text.plainText = patch.textContent;
             if (item.text.style) {
               item.text.style.fillColor = patch.targetColor;
