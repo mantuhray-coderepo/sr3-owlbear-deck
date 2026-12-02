@@ -1,24 +1,89 @@
 import OBR from 'https://esm.sh/@owlbear-rodeo/sdk@3.0.0';
 import {
   ITEM_METADATA_KEY,
+  ROLL_ENGINES,
   SCENE_METADATA_KEY
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getState, setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
+import { rollConsoleSR3 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/dice.js';
+import {
+  initDicePlusBridge,
+  requestDicePlusRoll
+} from 'https://sr3-owlbear-deck.onrender.com/src/integrations/dice-plus.js';
+
+const MAX_LOG_ENTRIES = 50;
 
 function getEncounterFromMeta(sceneMeta) {
   const raw = sceneMeta?.[SCENE_METADATA_KEY] || {};
   return {
     turn: raw.turn ?? 1,
     pass: raw.pass ?? 1,
-    entities: Array.isArray(raw.entities) ? raw.entities : []
+    entities: Array.isArray(raw.entities) ? raw.entities : [],
+    rollLog: Array.isArray(raw.rollLog) ? raw.rollLog : []
   };
+}
+
+export function getSceneRollLog(state = getState()) {
+  return getEncounterFromMeta(state.sceneMetadata).rollLog;
+}
+
+export async function appendRollLogEntry(entry) {
+  const state = getState();
+  if (!state.sceneReady) return;
+
+  const encounter = getEncounterFromMeta(state.sceneMetadata);
+  const nextLog = [entry, ...encounter.rollLog].slice(0, MAX_LOG_ENTRIES);
+
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: {
+      ...encounter,
+      rollLog: nextLog
+    }
+  });
+}
+
+export async function clearRollLog() {
+  const state = getState();
+  if (!state.sceneReady) return;
+
+  const encounter = getEncounterFromMeta(state.sceneMetadata);
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: {
+      ...encounter,
+      rollLog: []
+    }
+  });
+}
+
+/**
+ * Unified SR3 roll dispatcher used by both the manual Dice Roller tab
+ * and future automated combat/magic/matrix tests.
+ */
+export async function executeSR3Roll(options = {}) {
+  const state = getState();
+  const engine = options.engine || state.diceEngine || ROLL_ENGINES.CONSOLE;
+
+  if (engine === ROLL_ENGINES.DICE_PLUS) {
+    return await requestDicePlusRoll(options);
+  }
+
+  const evaluated = rollConsoleSR3(options);
+  const entry = {
+    ...evaluated,
+    engine: ROLL_ENGINES.CONSOLE,
+    rollerId: state.playerId,
+    rollerName: state.playerName || 'Unknown',
+    timestamp: Date.now()
+  };
+
+  await appendRollLogEntry(entry);
+  return entry;
 }
 
 export function getAllSceneEntities(state = getState()) {
   const encounter = getEncounterFromMeta(state.sceneMetadata);
   const sceneEntities = encounter.entities.map((e) => ({ ...e, _source: 'scene' }));
 
-  // Also read any token-attached SR3 metadata so token links stay synchronized
   const tokenMap = new Map();
   for (const item of state.items) {
     if (item.metadata && item.metadata[ITEM_METADATA_KEY]) {
@@ -152,6 +217,10 @@ export function initOBRSync() {
       players: [{ id: playerId, name: playerName, role: playerRole }, ...partyPlayers],
       items,
       sceneMetadata
+    });
+
+    initDicePlusBridge(async (resolvedEntry) => {
+      await appendRollLogEntry(resolvedEntry);
     });
 
     OBR.party.onChange(async (party) => {
