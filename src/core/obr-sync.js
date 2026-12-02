@@ -16,6 +16,7 @@ import {
   getInitiativeProfile
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
 import { getDefaultEnvironment } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
+import { getDefaultMatrixHost } from 'https://sr3-owlbear-deck.onrender.com/src/rules/matrix.js';
 import {
   computeDerivedStats,
   refreshCombatantPools
@@ -57,6 +58,10 @@ export function getEncounterState(state = getState()) {
       ...getDefaultEnvironment(),
       ...(raw.environment || {})
     },
+    matrixHost: {
+      ...getDefaultMatrixHost(),
+      ...(raw.matrixHost || {})
+    },
     displayConfig: {
       ...getDefaultDisplayConfig(),
       ...(raw.displayConfig || {})
@@ -64,6 +69,22 @@ export function getEncounterState(state = getState()) {
     entities: Array.isArray(raw.entities) ? raw.entities : [],
     rollLog: Array.isArray(raw.rollLog) ? raw.rollLog : []
   };
+}
+
+export async function updateMatrixHost(patch) {
+  const state = getState();
+  if (!state.sceneReady) return;
+
+  const encounter = getEncounterState(state);
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: {
+      ...encounter,
+      matrixHost: {
+        ...encounter.matrixHost,
+        ...patch
+      }
+    }
+  });
 }
 
 export async function updateDisplayConfig(patch) {
