@@ -1,0 +1,56 @@
+import { TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import { getState, setState, subscribe } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
+import { renderHeader } from 'https://sr3-owlbear-deck.onrender.com/src/ui/header.js';
+import { renderCombatTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-combat.js';
+import { renderMatrixTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-matrix.js';
+import { renderAstralTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-astral.js';
+import { renderModals } from 'https://sr3-owlbear-deck.onrender.com/src/ui/modals.js';
+
+function renderTabBar(container, activeTab) {
+  const tabs = [
+    { id: TABS.COMBAT, label: 'Combat' },
+    { id: TABS.MATRIX, label: 'Matrix' },
+    { id: TABS.ASTRAL, label: 'Astral' }
+  ];
+
+  container.innerHTML = tabs
+    .map(
+      (tab) => `
+        <button class="tab-btn ${activeTab === tab.id ? 'active' : ''}" data-tab="${tab.id}">
+          ${tab.label}
+        </button>
+      `
+    )
+    .join('');
+
+  container.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setState({ activeTab: btn.dataset.tab });
+    });
+  });
+}
+
+function renderApp(state) {
+  const headerEl = document.getElementById('app-header');
+  const tabBarEl = document.getElementById('tab-bar');
+  const contentEl = document.getElementById('tab-content');
+  const modalEl = document.getElementById('modal-root');
+
+  renderHeader(headerEl, state);
+  renderTabBar(tabBarEl, state.activeTab);
+
+  if (state.activeTab === TABS.COMBAT) {
+    renderCombatTab(contentEl, state);
+  } else if (state.activeTab === TABS.MATRIX) {
+    renderMatrixTab(contentEl, state);
+  } else if (state.activeTab === TABS.ASTRAL) {
+    renderAstralTab(contentEl, state);
+  }
+
+  renderModals(modalEl, state);
+}
+
+export function initUI() {
+  subscribe(renderApp);
+  renderApp(getState());
+}
