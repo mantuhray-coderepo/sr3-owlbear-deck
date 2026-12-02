@@ -574,3 +574,132 @@
   border-top: 1px solid var(--border-color);
   background-color: rgba(11, 13, 16, 0.55);
 }
+/* Consumable Dice Pools, Condition Monitors & Modifiers Sub-Tab */
+.pool-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 10px;
+  border-top: 1px solid rgba(45, 51, 64, 0.5);
+  background-color: rgba(15, 17, 21, 0.55);
+}
+
+.pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.pool-chip-label {
+  color: var(--text-muted);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.pool-chip-val {
+  color: var(--accent-primary);
+  font-weight: 700;
+  min-width: 28px;
+  text-align: center;
+}
+
+.pool-chip-val.depleted {
+  color: var(--accent-secondary);
+}
+
+.pool-mini-btn {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 2px;
+  width: 16px;
+  height: 16px;
+  line-height: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pool-mini-btn:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.pool-mini-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.cm-track-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cm-boxes {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  flex: 1;
+}
+
+.cm-box {
+  height: 20px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-input);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cm-box.filled-phys {
+  background-color: rgba(255, 42, 109, 0.35);
+  border-color: var(--accent-secondary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.cm-box.filled-stun {
+  background-color: rgba(245, 158, 11, 0.35);
+  border-color: var(--accent-amber);
+  color: #fff;
+  font-weight: 700;
+}
+
+.enh-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.enh-row.inactive {
+  opacity: 0.5;
+}
+
+.mod-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
