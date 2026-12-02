@@ -1,177 +1,199 @@
 import {
-  ASTRAL_SUBTABS,
-  COMBAT_SUBTABS,
-  MATRIX_SUBTABS,
-  ROLL_ENGINES,
-  TABS
+  ALERT_STATES,
+  ENTITY_TYPES,
+  MATRIX_OPERATIONS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
+import { parseDamageCode } from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
 
-const state = {
-  ready: false,
-  sceneReady: false,
-  playerId: '',
-  playerName: '',
-  playerRole: 'PLAYER',
-  players: [],
-  activeTab: TABS.ROSTER,
-  combatSubTab: COMBAT_SUBTABS.INITIATIVE,
-  astralSubTab: ASTRAL_SUBTABS.SORCERY,
-  matrixSubTab: MATRIX_SUBTABS.OPERATIONS,
-  selectedCombatantId: '',
-  selectedMageId: '',
-  selectedDeckerId: '',
-  rosterFilter: 'all',
-  expandedIds: [],
-  expandedInitIds: [],
-  items: [],
-  sceneMetadata: {},
-  modal: null,
-  diceEngine: ROLL_ENGINES.CONSOLE,
-  dicePlusReady: false,
-  dicePending: false,
-  diceForm: {
-    label: 'Success Test',
-    diceCount: 6,
-    baseTn: 4,
-    tnModifier: 0,
-    testType: 'success',
-    ruleOfSix: true,
-    rollTarget: 'everyone'
-  },
-  combatResolver: {
-    attackType: 'ranged',
-    attackerId: '',
-    defenderId: '',
-    weaponName: 'Ares Predator II',
-    skillRating: 6,
-    attackerPoolDice: 3,
-    firingMode: 'sa',
-    faRounds: 6,
-    recoilComp: 0,
-    rangeBand: 'short',
-    damageCode: '9M',
-    damageType: 'physical',
-    armorMod: 0,
-    coverMod: 0,
-    aimActions: 0,
-    calledShot: false,
-    friendsInMelee: 0,
-    reachDiff: 0,
-    defenderMode: 'dodge',
-    defenderSkill: 4,
-    defenderDefaulting: false,
-    defenderPoolDice: 3,
-    defenderDamageCode: '4S',
-    soakPoolDice: 2,
-    stage: 'setup',
-    attackResult: null,
-    defenseResult: null,
-    soakResult: null,
-    damageApplied: false
-  },
-  sorceryForm: {
-    spellName: 'Mana Bolt',
-    category: 'combat',
-    spellType: 'mana',
-    force: 5,
-    sorcerySkill: 6,
-    focusBonus: 0,
-    spellPoolCast: 2,
-    spellPoolDrain: 3,
-    baseTnMode: 'target_attr',
-    fixedTn: 4,
-    targetId: '',
-    spellDefenseDice: 0,
-    drainTnMod: 0,
-    drainLevel: 'M',
-    sustained: false,
-    castResult: null,
-    defenseResult: null,
-    drainResult: null,
-    drainApplied: false
-  },
-  conjuringForm: {
-    spiritType: 'Fire Elemental',
-    tradition: 'hermetic',
-    force: 4,
-    conjuringSkill: 6,
-    focusBonus: 0,
-    summonResult: null,
-    drainResult: null,
-    drainApplied: false
-  },
-  astralCombatForm: {
-    attackerId: '',
-    defenderId: '',
-    sorcerySkill: 6,
-    astralPoolAtk: 3,
-    weaponFocusRating: 0,
-    defenderAstralPool: 3,
-    atkResult: null,
-    defResult: null,
-    soakResult: null,
-    damageApplied: false
-  },
-  matrixOpForm: {
-    operationId: 'locate_file',
-    computerSkill: 6,
-    utilityRating: 5,
-    hackingPoolSpend: 2,
-    deckerResult: null,
-    hostResult: null,
-    tallyAdded: 0
-  },
-  cybercombatForm: {
-    attackerId: '',
-    defenderId: '',
-    utilityName: 'Attack Utility',
-    attackSkill: 6,
-    utilityRating: 6,
-    hackingPoolAtk: 2,
-    damageCode: '6M',
-    damageCategory: 'persona', // 'persona' | 'stun' | 'physical'
-    defenderSkill: 4,
-    defenderHackingPool: 2,
-    defenderSoakPool: 0,
-    atkResult: null,
-    defResult: null,
-    soakResult: null,
-    damageApplied: false
-  }
+const MATRIX_LEVELS = ['None', 'L', 'M', 'S', 'D'];
+const MATRIX_BOXES = {
+  None: 0,
+  L: 1,
+  M: 3,
+  S: 6,
+  D: 10
 };
 
-const listeners = new Set();
+const MATRIX_LABELS = {
+  None: 'No Damage',
+  L: 'Light (1 Box)',
+  M: 'Moderate (3 Boxes)',
+  S: 'Serious (6 Boxes)',
+  D: 'Deadly (10 Boxes)'
+};
 
-export function getState() {
-  return { ...state };
+export function getDefaultMatrixHost() {
+  return {
+    name: 'Corporate LTG / Host',
+    securityCode: 'Orange',
+    securityRating: 6,
+    access: 6,
+    control: 7,
+    index: 5,
+    files: 6,
+    slave: 6,
+    alertState: 'none', // 'none' | 'passive' | 'active'
+    securityTally: 0,
+    sheafThreshold: 12
+  };
 }
 
-export function setState(patch) {
-  Object.assign(state, patch);
-  listeners.forEach((listener) => listener(getState()));
-}
+export function getMatrixProfile(entity) {
+  if (entity.type === ENTITY_TYPES.IC) {
+    const rating = Number(entity.ic?.rating) || 4;
+    const icClass = entity.ic?.icClass || 'White';
+    const damageCategory =
+      icClass === 'Black' ? 'physical' : icClass === 'Gray' ? 'stun' : 'persona';
 
-export function toggleExpandedId(id) {
-  const current = new Set(state.expandedIds);
-  if (current.has(id)) {
-    current.delete(id);
-  } else {
-    current.add(id);
+    return {
+      isIC: true,
+      name: entity.name,
+      icClass,
+      icType: entity.ic?.icType || 'Probe',
+      rating,
+      reaction: rating,
+      initDice: 2,
+      hardening: 0,
+      detectionFactor: rating,
+      hackingPoolMax: 0,
+      damageCategory
+    };
   }
-  setState({ expandedIds: Array.from(current) });
+
+  const intAttr = Number(entity.attributes?.intelligence) || 5;
+  const wilAttr = Number(entity.attributes?.willpower) || 5;
+  const d = entity.deck || {};
+  const mpcp = Number(d.mpcp) || 6;
+  const hardening = Number(d.hardening) || 0;
+  const response = Number(d.responseIncrease) || 0;
+  const detectionFactor = Number(d.detectionFactor) || mpcp;
+  const reaction = intAttr + response * 2;
+  const initDice = 1 + response;
+  const hackingPoolMax = Math.floor((intAttr + mpcp) / 3);
+
+  return {
+    isIC: false,
+    name: entity.name,
+    intelligence: intAttr,
+    willpower: wilAttr,
+    mpcp,
+    hardening,
+    response,
+    detectionFactor,
+    reaction,
+    initDice,
+    hackingPoolMax
+  };
 }
 
-export function toggleExpandedInitId(id) {
-  const current = new Set(state.expandedInitIds);
-  if (current.has(id)) {
-    current.delete(id);
-  } else {
-    current.add(id);
+export function calculateSystemOperation(decker, host = getDefaultMatrixHost(), form = {}) {
+  const op =
+    MATRIX_OPERATIONS.find((o) => o.id === form.operationId) || MATRIX_OPERATIONS[0];
+  const alertObj =
+    ALERT_STATES.find((a) => a.id === host.alertState) || ALERT_STATES[0];
+
+  const baseSubsystemRating = Number(host[op.subsystem]) || 5;
+  const utilityRating = Math.max(0, Number(form.utilityRating) || 0);
+  const deckerMods = getCombatantModifierBreakdown(decker);
+
+  // Utility rating reduces subsystem TN (min TN 2), while Host Alert & Decker wounds increase it
+  const rawTn =
+    baseSubsystemRating -
+    Math.floor(utilityRating / 2) +
+    alertObj.tnMod +
+    deckerMods.generalTnMod;
+  const effectiveTn = Math.max(2, rawTn);
+
+  const skill = Math.max(1, Number(form.computerSkill) || 1);
+  const poolSpend = Math.max(0, Number(form.hackingPoolSpend) || 0);
+  const totalDeckerDice = skill + poolSpend;
+
+  const profile = getMatrixProfile(decker);
+  const hostRollDice = Math.max(1, Number(host.securityRating) || 4);
+  const hostTn = Math.max(2, profile.detectionFactor);
+
+  return {
+    operation: op,
+    alertObj,
+    baseSubsystemRating,
+    effectiveTn,
+    totalDeckerDice,
+    hostRollDice,
+    hostTn
+  };
+}
+
+export function calculateSecurityTallyGain(operation, deckerSuccesses, hostSuccesses) {
+  const netHost = Math.max(0, (Number(hostSuccesses) || 0) - (Number(deckerSuccesses) || 0));
+  if (netHost <= 0) return 0;
+  return netHost * (Number(operation.tallyWeight) || 1);
+}
+
+/**
+ * Resolves SR3 Cybercombat Attack, Defense, and Biofeedback/Persona Damage Soak.
+ * - Persona damage (White IC / Decker Attack): Resisted with MPCP + Hacking Pool; Hardening reduces Power.
+ * - Gray IC damage: Stun damage resisted with Willpower (NO Hacking Pool allowed).
+ * - Black IC damage: Physical damage resisted with Willpower/Body (NO Hacking Pool allowed).
+ */
+export function calculateCybercombatOutcome({
+  attacker,
+  defender,
+  damageCode = '6M',
+  damageCategory = 'persona',
+  netAttackSuccesses = 1,
+  soakSuccesses = 0
+}) {
+  const parsed = parseDamageCode(damageCode);
+  const defProfile = getMatrixProfile(defender);
+
+  const extraNet = Math.max(0, netAttackSuccesses - 1);
+  const stageUp = Math.floor(extraNet / 2);
+
+  let stagedLevelIdx = parsed.levelIndex + stageUp;
+  let stagedPower = parsed.power;
+  if (stagedLevelIdx > 4) {
+    stagedPower += stagedLevelIdx - 4;
+    stagedLevelIdx = 4;
   }
-  setState({ expandedInitIds: Array.from(current) });
-}
 
-export function subscribe(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  let effectivePower = stagedPower;
+  let baseResistanceDice = 4;
+  let allowHackingPool = false;
+
+  if (damageCategory === 'persona') {
+    effectivePower = Math.max(2, stagedPower - (defProfile.hardening || 0));
+    baseResistanceDice = defProfile.isIC ? defProfile.rating : defProfile.mpcp;
+    allowHackingPool = !defProfile.isIC;
+  } else if (damageCategory === 'stun') {
+    // Gray IC biofeedback: Willpower only, no Hacking Pool, no Hardening
+    effectivePower = stagedPower;
+    baseResistanceDice = defProfile.isIC ? defProfile.rating : defProfile.willpower;
+    allowHackingPool = false;
+  } else {
+    // Black IC lethal biofeedback: Willpower/Body, no Hacking Pool
+    effectivePower = stagedPower;
+    baseResistanceDice = defProfile.isIC
+      ? defProfile.rating
+      : Number(defender.attributes?.willpower) || 4;
+    allowHackingPool = false;
+  }
+
+  const resistanceTn = Math.max(2, effectivePower);
+  const stageDown = Math.floor((Number(soakSuccesses) || 0) / 2);
+  const finalLevelIdx = Math.max(0, stagedLevelIdx - stageDown);
+  const finalLevel = MATRIX_LEVELS[finalLevelIdx];
+
+  return {
+    stagedPower,
+    stagedLevel: MATRIX_LEVELS[stagedLevelIdx],
+    effectivePower,
+    resistanceTn,
+    baseResistanceDice,
+    allowHackingPool,
+    damageCategory,
+    finalLevel,
+    finalLevelLabel: MATRIX_LABELS[finalLevel] || 'No Damage',
+    boxesToApply: MATRIX_BOXES[finalLevel] || 0
+  };
 }
