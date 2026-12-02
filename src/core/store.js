@@ -1,6 +1,7 @@
 import {
   ASTRAL_SUBTABS,
   COMBAT_SUBTABS,
+  MATRIX_SUBTABS,
   ROLL_ENGINES,
   TABS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
@@ -15,8 +16,10 @@ const state = {
   activeTab: TABS.ROSTER,
   combatSubTab: COMBAT_SUBTABS.INITIATIVE,
   astralSubTab: ASTRAL_SUBTABS.SORCERY,
+  matrixSubTab: MATRIX_SUBTABS.OPERATIONS,
   selectedCombatantId: '',
   selectedMageId: '',
+  selectedDeckerId: '',
   rosterFilter: 'all',
   expandedIds: [],
   expandedInitIds: [],
@@ -69,18 +72,18 @@ const state = {
   sorceryForm: {
     spellName: 'Mana Bolt',
     category: 'combat',
-    spellType: 'mana', // 'mana' | 'physical'
+    spellType: 'mana',
     force: 5,
     sorcerySkill: 6,
     focusBonus: 0,
     spellPoolCast: 2,
     spellPoolDrain: 3,
-    baseTnMode: 'target_attr', // 'target_attr' | 'fixed_4' | 'object_res'
+    baseTnMode: 'target_attr',
     fixedTn: 4,
     targetId: '',
     spellDefenseDice: 0,
-    drainTnMod: 0, // e.g., +2 for elementals, -1 for fetish/exclusive
-    drainLevel: 'M', // 'L' | 'M' | 'S' | 'D'
+    drainTnMod: 0,
+    drainLevel: 'M',
     sustained: false,
     castResult: null,
     defenseResult: null,
@@ -89,7 +92,7 @@ const state = {
   },
   conjuringForm: {
     spiritType: 'Fire Elemental',
-    tradition: 'hermetic', // 'hermetic' | 'shamanic'
+    tradition: 'hermetic',
     force: 4,
     conjuringSkill: 6,
     focusBonus: 0,
@@ -104,6 +107,32 @@ const state = {
     astralPoolAtk: 3,
     weaponFocusRating: 0,
     defenderAstralPool: 3,
+    atkResult: null,
+    defResult: null,
+    soakResult: null,
+    damageApplied: false
+  },
+  matrixOpForm: {
+    operationId: 'locate_file',
+    computerSkill: 6,
+    utilityRating: 5,
+    hackingPoolSpend: 2,
+    deckerResult: null,
+    hostResult: null,
+    tallyAdded: 0
+  },
+  cybercombatForm: {
+    attackerId: '',
+    defenderId: '',
+    utilityName: 'Attack Utility',
+    attackSkill: 6,
+    utilityRating: 6,
+    hackingPoolAtk: 2,
+    damageCode: '6M',
+    damageCategory: 'persona', // 'persona' | 'stun' | 'physical'
+    defenderSkill: 4,
+    defenderHackingPool: 2,
+    defenderSoakPool: 0,
     atkResult: null,
     defResult: null,
     soakResult: null,
