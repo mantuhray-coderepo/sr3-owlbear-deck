@@ -1,6 +1,7 @@
 import { TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getState, setState, subscribe } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import { renderHeader } from 'https://sr3-owlbear-deck.onrender.com/src/ui/header.js';
+import { renderRosterTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-roster.js';
 import { renderCombatTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-combat.js';
 import { renderMatrixTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-matrix.js';
 import { renderAstralTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-astral.js';
@@ -8,6 +9,7 @@ import { renderModals } from 'https://sr3-owlbear-deck.onrender.com/src/ui/modal
 
 function renderTabBar(container, activeTab) {
   const tabs = [
+    { id: TABS.ROSTER, label: 'Roster' },
     { id: TABS.COMBAT, label: 'Combat' },
     { id: TABS.MATRIX, label: 'Matrix' },
     { id: TABS.ASTRAL, label: 'Astral' }
@@ -39,7 +41,9 @@ function renderApp(state) {
   renderHeader(headerEl, state);
   renderTabBar(tabBarEl, state.activeTab);
 
-  if (state.activeTab === TABS.COMBAT) {
+  if (state.activeTab === TABS.ROSTER) {
+    renderRosterTab(contentEl, state);
+  } else if (state.activeTab === TABS.COMBAT) {
     renderCombatTab(contentEl, state);
   } else if (state.activeTab === TABS.MATRIX) {
     renderMatrixTab(contentEl, state);
