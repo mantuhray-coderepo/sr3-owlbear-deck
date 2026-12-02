@@ -5,6 +5,7 @@ export const SCENE_METADATA_KEY = `${EXTENSION_ID}/encounter`;
 export const TABS = {
   ROSTER: 'roster',
   COMBAT: 'combat',
+  DICE: 'dice',
   MATRIX: 'matrix',
   ASTRAL: 'astral'
 };
@@ -25,4 +26,9 @@ export const ENTITY_TYPE_LABELS = {
   [ENTITY_TYPES.CRITTER]: 'Critter / Spirit',
   [ENTITY_TYPES.MATRIX]: 'Matrix Persona',
   [ENTITY_TYPES.IC]: 'IC Construct'
+};
+
+export const ROLL_ENGINES = {
+  CONSOLE: 'console',
+  DICE_PLUS: 'dice_plus'
 };
