@@ -1,5 +1,6 @@
 import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
+import { createEmptyActionEconomy } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
 
 export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
   const id = `sr3_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -10,8 +11,14 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     type,
     ownerId: '', // Empty = GM controlled
     tokenId: '', // Linked Owlbear Rodeo map token ID
+    isVisible: type === ENTITY_TYPES.PC, // PCs visible by default; NPCs/threats hidden until revealed
+    inInitiative: false,
     initiativeDice: 1,
-    initiativeScore: 0,
+    initiativeRoll: 0,  // Raw xD6 sum rolled
+    initiativeScore: 0, // Reaction + xD6 roll
+    sustainedSpells: 0,
+    tempInitMod: 0,
+    actions: createEmptyActionEconomy(),
     condition: { physical: 0, stun: 0 },
     notes: ''
   };
@@ -101,6 +108,16 @@ export function normalizeImportedEntity(raw) {
     ...raw,
     id: raw.id || template.id,
     type,
+    isVisible: typeof raw.isVisible === 'boolean' ? raw.isVisible : type === ENTITY_TYPES.PC,
+    inInitiative: Boolean(raw.inInitiative),
+    initiativeRoll: Number(raw.initiativeRoll) || 0,
+    initiativeScore: Number(raw.initiativeScore) || 0,
+    sustainedSpells: Number(raw.sustainedSpells) || 0,
+    tempInitMod: Number(raw.tempInitMod) || 0,
+    actions: {
+      ...createEmptyActionEconomy(),
+      ...(raw.actions || {})
+    },
     condition: {
       physical: Number(raw.condition?.physical) || 0,
       stun: Number(raw.condition?.stun) || 0
