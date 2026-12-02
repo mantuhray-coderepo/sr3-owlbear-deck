@@ -13,6 +13,7 @@ const state = {
   players: [],
   activeTab: TABS.ROSTER,
   combatSubTab: COMBAT_SUBTABS.INITIATIVE,
+  selectedCombatantId: '',
   rosterFilter: 'all',
   expandedIds: [],
   expandedInitIds: [],
