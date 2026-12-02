@@ -1,6 +1,10 @@
 import {
+  ENHANCEMENT_SOURCES,
+  ENHANCEMENT_SOURCE_LABELS,
   ENTITY_TYPES,
-  ENTITY_TYPE_LABELS
+  ENTITY_TYPE_LABELS,
+  VISION_LABELS,
+  VISION_MODES
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import {
@@ -9,9 +13,9 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
   createDefaultEntity,
+  createEnhancement,
   parseImportedJSON
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
-import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -95,6 +99,7 @@ function renderDynamicFields(entity) {
   const a = entity.attributes || {};
   const ar = entity.armor || {};
   const rig = entity.rigging || {};
+  const enhancements = Array.isArray(entity.enhancements) ? entity.enhancements : [];
 
   return `
     <div class="section-divider">Physical & Mental Attributes</div>
@@ -111,17 +116,77 @@ function renderDynamicFields(entity) {
     <div class="form-row">
       <div class="form-group"><label>Essence</label><input type="number" step="0.01" class="form-control" name="attributes.essence" value="${a.essence ?? 6}" /></div>
       <div class="form-group"><label>Magic</label><input type="number" class="form-control" name="attributes.magic" value="${a.magic ?? 0}" /></div>
-      <div class="form-group"><label>Reaction Mod</label><input type="number" class="form-control" name="attributes.reactionMod" value="${a.reactionMod ?? 0}" /></div>
+      <div class="form-group">
+        <label>Vision Mode</label>
+        <select class="form-control" name="vision">
+          ${Object.entries(VISION_LABELS)
+            .map(
+              ([val, label]) =>
+                `<option value="${val}" ${(entity.vision || VISION_MODES.NORMAL) === val ? 'selected' : ''}>${label}</option>`
+            )
+            .join('')}
+        </select>
+      </div>
     </div>
 
-    <div class="section-divider">Initiative, Armor & Rigging</div>
+    <div class="section-divider">Armor & Rigging</div>
     <div class="form-row">
-      <div class="form-group"><label>Init Dice (xD6)</label><input type="number" min="1" max="5" class="form-control" name="initiativeDice" value="${entity.initiativeDice ?? 1}" /></div>
       <div class="form-group"><label>Ballistic Armor</label><input type="number" min="0" class="form-control" name="armor.ballistic" value="${ar.ballistic ?? 0}" /></div>
       <div class="form-group"><label>Impact Armor</label><input type="number" min="0" class="form-control" name="armor.impact" value="${ar.impact ?? 0}" /></div>
       <div class="form-group"><label>VCR Rating</label><input type="number" min="0" max="3" class="form-control" name="rigging.vcrRating" value="${rig.vcrRating ?? 0}" /></div>
     </div>
 
+    <div class="section-divider">Reflex & Initiative Enhancements</div>
+    <div id="modal-enhancements-list">
+      ${
+        enhancements.length === 0
+          ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">Base Reaction + 1D6 (no reflex enhancements added).</p>`
+          : enhancements
+              .map(
+                (enh, idx) => `
+              <div class="enh-row ${enh.active === false ? 'inactive' : ''}">
+                <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                  <input type="checkbox" data-modal-enh-toggle="${idx}" ${enh.active !== false ? 'checked' : ''} />
+                  <span>
+                    <strong>${escapeHtml(enh.name)}</strong>
+                    <span class="badge" style="margin-left: 4px;">${escapeHtml(ENHANCEMENT_SOURCE_LABELS[enh.source] || enh.source)}</span>
+                    <span style="font-family: var(--font-mono); font-size: 11px; color: var(--accent-primary); margin-left: 4px;">
+                      ${enh.reactionMod ? `${enh.reactionMod >= 0 ? `+${enh.reactionMod}` : enh.reactionMod} Rea` : ''}
+                      ${enh.initDiceMod ? `${enh.initDiceMod >= 0 ? `+${enh.initDiceMod}` : enh.initDiceMod}D6` : ''}
+                    </span>
+                  </span>
+                </label>
+                <button type="button" class="btn btn-sm btn-danger" data-modal-enh-del="${idx}">✕</button>
+              </div>
+            `
+              )
+              .join('')
+      }
+    </div>
+    <div class="form-row" style="align-items: end; background: var(--bg-input); padding: 6px; border: 1px solid var(--border-color); border-radius: 4px;">
+      <div class="form-group" style="margin-bottom: 0;">
+        <label>Label</label>
+        <input type="text" class="form-control" id="new-enh-name" placeholder="e.g. Reflex Boost" />
+      </div>
+      <div class="form-group" style="margin-bottom: 0;">
+        <label>Source</label>
+        <select class="form-control" id="new-enh-source">
+          ${Object.entries(ENHANCEMENT_SOURCE_LABELS)
+            .map(([val, label]) => `<option value="${val}">${label}</option>`)
+            .join('')}
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom: 0;">
+        <label>+Rea / +D6</label>
+        <div style="display: flex; gap: 4px;">
+          <input type="number" class="form-control" id="new-enh-rea" value="2" title="Reaction Modifier" />
+          <input type="number" class="form-control" id="new-enh-dice" value="1" title="Initiative Dice Modifier" />
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-modal-add-enh">+ Add</button>
+    </div>
+
+    <div class="section-divider">Skills, Powers & Gear</div>
     <div class="form-group">
       <label>Key Active Skills</label>
       <input type="text" class="form-control" name="skills" value="${escapeHtml(entity.skills || '')}" placeholder="e.g., Pistols 6, Sorcery 6, Stealth 4..." />
@@ -131,6 +196,38 @@ function renderDynamicFields(entity) {
       <textarea class="form-control" rows="2" name="powersOrSpells">${escapeHtml(entity.powersOrSpells || '')}</textarea>
     </div>
   `;
+}
+
+function captureFormDraft(formEl, baseEntity, isGM) {
+  const updated = JSON.parse(JSON.stringify(baseEntity));
+  const formData = new FormData(formEl);
+
+  if (isGM) {
+    updated.isVisible = Boolean(formEl.querySelector('[name="isVisible"]')?.checked);
+    updated.inInitiative = Boolean(formEl.querySelector('[name="inInitiative"]')?.checked);
+  }
+
+  for (const [key, rawVal] of formData.entries()) {
+    if (key === 'isVisible' || key === 'inInitiative') continue;
+    const parts = key.split('.');
+    const isNumeric =
+      key.startsWith('attributes.') ||
+      key.startsWith('armor.') ||
+      key.startsWith('rigging.') ||
+      key.startsWith('vehicle.') ||
+      (key.startsWith('deck.') && key !== 'deck.notes') ||
+      key === 'ic.rating';
+
+    const val = isNumeric ? Number(rawVal) || 0 : rawVal;
+
+    if (parts.length === 2) {
+      updated[parts[0]] = updated[parts[0]] || {};
+      updated[parts[0]][parts[1]] = val;
+    } else {
+      updated[key] = val;
+    }
+  }
+  return updated;
 }
 
 function renderEditModal(container, state) {
@@ -224,6 +321,8 @@ function renderEditModal(container, state) {
   `;
 
   const close = () => setState({ modal: null });
+  const formEl = container.querySelector('#entity-form');
+
   container.querySelector('#modal-close').addEventListener('click', close);
   container.querySelector('#modal-cancel').addEventListener('click', close);
 
@@ -236,42 +335,51 @@ function renderEditModal(container, state) {
     setState({ modal: { type: 'edit', entity: fresh } });
   });
 
-  container.querySelector('#entity-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const formData = new FormData(e.target);
-    const updated = JSON.parse(JSON.stringify(entity));
+  // Add reflex enhancement in modal
+  container.querySelector('#btn-modal-add-enh')?.addEventListener('click', () => {
+    const draft = captureFormDraft(formEl, entity, isGM);
+    const nameInput = container.querySelector('#new-enh-name');
+    const sourceInput = container.querySelector('#new-enh-source');
+    const reaInput = container.querySelector('#new-enh-rea');
+    const diceInput = container.querySelector('#new-enh-dice');
 
-    if (isGM) {
-      updated.isVisible = Boolean(e.target.querySelector('[name="isVisible"]')?.checked);
-      updated.inInitiative = Boolean(e.target.querySelector('[name="inInitiative"]')?.checked);
-    }
+    const newEnh = createEnhancement({
+      name: nameInput.value.trim() || 'Reflex Enhancement',
+      source: sourceInput.value || ENHANCEMENT_SOURCES.CYBERWARE,
+      reactionMod: Number(reaInput.value) || 0,
+      initDiceMod: Number(diceInput.value) || 0,
+      active: true
+    });
 
-    for (const [key, rawVal] of formData.entries()) {
-      if (key === 'isVisible' || key === 'inInitiative') continue;
-      const parts = key.split('.');
-      const isNumeric =
-        key === 'initiativeDice' ||
-        key.startsWith('attributes.') ||
-        key.startsWith('armor.') ||
-        key.startsWith('rigging.') ||
-        key.startsWith('vehicle.') ||
-        (key.startsWith('deck.') && key !== 'deck.notes') ||
-        key === 'ic.rating';
+    draft.enhancements = [...(draft.enhancements || []), newEnh];
+    setState({ modal: { type: 'edit', entity: draft } });
+  });
 
-      const val = isNumeric ? Number(rawVal) || 0 : rawVal;
-
-      if (parts.length === 2) {
-        updated[parts[0]] = updated[parts[0]] || {};
-        updated[parts[0]][parts[1]] = val;
-      } else {
-        updated[key] = val;
+  // Toggle active state on modal enhancement
+  container.querySelectorAll('[data-modal-enh-toggle]').forEach((chk) => {
+    chk.addEventListener('change', () => {
+      const idx = Number(chk.dataset.modalEnhToggle);
+      const draft = captureFormDraft(formEl, entity, isGM);
+      if (draft.enhancements?.[idx]) {
+        draft.enhancements[idx].active = chk.checked;
       }
-    }
+      setState({ modal: { type: 'edit', entity: draft } });
+    });
+  });
 
-    const derived = computeDerivedStats(updated);
-    updated.derived = derived;
-    updated.pools = derived.pools;
+  // Delete modal enhancement
+  container.querySelectorAll('[data-modal-enh-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.modalEnhDel);
+      const draft = captureFormDraft(formEl, entity, isGM);
+      draft.enhancements = (draft.enhancements || []).filter((_, i) => i !== idx);
+      setState({ modal: { type: 'edit', entity: draft } });
+    });
+  });
 
+  formEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const updated = captureFormDraft(formEl, entity, isGM);
     await saveEntity(updated);
     setState({ modal: null });
   });
@@ -286,11 +394,16 @@ function renderImportModal(container) {
         metatype: 'Human',
         isVisible: true,
         inInitiative: true,
-        attributes: { body: 6, quickness: 6, strength: 7, charisma: 3, intelligence: 6, willpower: 3, essence: 0.1, magic: 0, reactionMod: 5 },
-        initiativeDice: 3,
+        vision: 'thermographic',
+        smartlinkActive: true,
+        attributes: { body: 6, quickness: 6, strength: 7, charisma: 3, intelligence: 6, willpower: 3, essence: 0.1, magic: 0 },
+        enhancements: [
+          { name: 'Reflex Boost (Lvl 2)', source: 'cyberware', reactionMod: 4, initDiceMod: 2, active: true },
+          { name: 'Reaction Enhancer', source: 'cyberware', reactionMod: 1, initDiceMod: 0, active: true }
+        ],
         armor: { ballistic: 5, impact: 3 },
         skills: 'Pistols 6, Submachine Guns 6, Cyber-Implant Weaponry (Spurs) 4(6)',
-        powersOrSpells: 'Wired Reflexes 2 (Alpha), Smartlink (Alpha), Retractable Spurs (7M), Ares Predator II (9M)'
+        powersOrSpells: 'Retractable Spurs (7M), Ares Predator II (9M)'
       }
     ],
     null,
