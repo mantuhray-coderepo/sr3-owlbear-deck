@@ -21,6 +21,38 @@ export const COMBAT_SUBTABS = {
   MODIFIERS: 'modifiers'
 };
 
+export const ASTRAL_SUBTABS = {
+  SORCERY: 'sorcery',
+  CONJURING: 'conjuring',
+  ASTRAL_SPACE: 'astral_space'
+};
+
+export const SPELL_CATEGORIES = [
+  { id: 'combat', label: 'Combat' },
+  { id: 'detection', label: 'Detection' },
+  { id: 'health', label: 'Health' },
+  { id: 'illusion', label: 'Illusion' },
+  { id: 'manipulation', label: 'Manipulation' }
+];
+
+export const DRAIN_LEVELS = ['None', 'L', 'M', 'S', 'D'];
+
+export const SPIRIT_TYPES = [
+  'Air Elemental',
+  'Earth Elemental',
+  'Fire Elemental',
+  'Water Elemental',
+  'City Spirit',
+  'Field Spirit',
+  'Forest Spirit',
+  'Hearth Spirit',
+  'Lake / River Spirit',
+  'Mountain Spirit',
+  'Prairie Spirit',
+  'Sky Spirit',
+  'Watcher Spirit'
+];
+
 export const ENTITY_TYPES = {
   PC: 'pc',
   NPC: 'npc',
