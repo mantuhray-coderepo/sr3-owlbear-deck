@@ -1,6 +1,28 @@
-import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import {
+  ENHANCEMENT_SOURCES,
+  ENTITY_TYPES,
+  MOVEMENT_MODES,
+  VISION_MODES
+} from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import { createEmptyActionEconomy } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
+
+export function createEnhancement({
+  name = 'Reflex Enhancement',
+  source = ENHANCEMENT_SOURCES.CYBERWARE,
+  reactionMod = 0,
+  initDiceMod = 1,
+  active = true
+} = {}) {
+  return {
+    id: `enh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    name,
+    source,
+    reactionMod: Number(reactionMod) || 0,
+    initDiceMod: Number(initDiceMod) || 0,
+    active: Boolean(active)
+  };
+}
 
 export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
   const id = `sr3_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -9,15 +31,21 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     id,
     name: 'New Combatant',
     type,
-    ownerId: '', // Empty = GM controlled
-    tokenId: '', // Linked Owlbear Rodeo map token ID
-    isVisible: type === ENTITY_TYPES.PC, // PCs visible by default; NPCs/threats hidden until revealed
+    ownerId: '',
+    tokenId: '',
+    isVisible: type === ENTITY_TYPES.PC,
     inInitiative: false,
     initiativeDice: 1,
-    initiativeRoll: 0,  // Raw xD6 sum rolled
-    initiativeScore: 0, // Reaction + xD6 roll
+    initiativeRoll: 0,
+    initiativeScore: 0,
+    enhancements: [],
+    vision: VISION_MODES.NORMAL,
+    movement: MOVEMENT_MODES.STATIONARY,
+    recoil: 0,
+    smartlinkActive: false,
     sustainedSpells: 0,
     tempInitMod: 0,
+    customTnMod: 0,
     actions: createEmptyActionEconomy(),
     condition: { physical: 0, stun: 0 },
     notes: ''
@@ -112,8 +140,18 @@ export function normalizeImportedEntity(raw) {
     inInitiative: Boolean(raw.inInitiative),
     initiativeRoll: Number(raw.initiativeRoll) || 0,
     initiativeScore: Number(raw.initiativeScore) || 0,
+    vision: Object.values(VISION_MODES).includes(raw.vision) ? raw.vision : VISION_MODES.NORMAL,
+    movement: Object.values(MOVEMENT_MODES).includes(raw.movement)
+      ? raw.movement
+      : MOVEMENT_MODES.STATIONARY,
+    recoil: Number(raw.recoil) || 0,
+    smartlinkActive: Boolean(raw.smartlinkActive),
     sustainedSpells: Number(raw.sustainedSpells) || 0,
     tempInitMod: Number(raw.tempInitMod) || 0,
+    customTnMod: Number(raw.customTnMod) || 0,
+    enhancements: Array.isArray(raw.enhancements)
+      ? raw.enhancements.map((e) => createEnhancement(e))
+      : [],
     actions: {
       ...createEmptyActionEconomy(),
       ...(raw.actions || {})
@@ -123,6 +161,33 @@ export function normalizeImportedEntity(raw) {
       stun: Number(raw.condition?.stun) || 0
     }
   };
+
+  // Migrate legacy flat reactionMod / extra initiativeDice into an enhancement entry if none exist
+  if (
+    normalized.enhancements.length === 0 &&
+    (type === ENTITY_TYPES.PC || type === ENTITY_TYPES.NPC || type === ENTITY_TYPES.CRITTER)
+  ) {
+    const legacyRea = Number(raw.attributes?.reactionMod) || 0;
+    const legacyExtraDice = Math.max(0, (Number(raw.initiativeDice) || 1) - 1);
+    if (legacyRea !== 0 || legacyExtraDice > 0) {
+      normalized.enhancements.push(
+        createEnhancement({
+          name: 'Reflex Enhancement',
+          source:
+            (Number(raw.attributes?.magic) || 0) > 0
+              ? ENHANCEMENT_SOURCES.MAGIC
+              : ENHANCEMENT_SOURCES.CYBERWARE,
+          reactionMod: legacyRea,
+          initDiceMod: legacyExtraDice,
+          active: true
+        })
+      );
+      if (normalized.attributes) {
+        normalized.attributes.reactionMod = 0;
+      }
+      normalized.initiativeDice = 1;
+    }
+  }
 
   if (normalized.attributes) {
     normalized.attributes = { ...template.attributes, ...normalized.attributes };
