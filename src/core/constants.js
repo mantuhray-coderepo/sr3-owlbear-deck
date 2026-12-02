@@ -15,6 +15,7 @@ export const TABS = {
 
 export const COMBAT_SUBTABS = {
   INITIATIVE: 'initiative',
+  RESOLVER: 'resolver',
   MODIFIERS: 'modifiers'
 };
 
@@ -90,6 +91,20 @@ export const WEATHER_LEVELS = [
   { id: 'light_rain', label: 'Light Rain / Fog / Mist (+1)', baseTn: 1, blocksThermo: false },
   { id: 'heavy_rain', label: 'Heavy Rain / Smoke (+2)', baseTn: 2, blocksThermo: false },
   { id: 'thermal_smoke', label: 'Dense Fog / Thermal Smoke (+4)', baseTn: 4, blocksThermo: true }
+];
+
+export const FIRING_MODES = [
+  { id: 'ss', label: 'Single-Shot (SS) — 1 rd', rounds: 1 },
+  { id: 'sa', label: 'Semi-Auto (SA) — 1 rd', rounds: 1 },
+  { id: 'bf', label: 'Burst-Fire (BF) — 3 rds', rounds: 3 },
+  { id: 'fa', label: 'Full-Auto (FA) — 4–10 rds', rounds: 6 }
+];
+
+export const RANGE_BANDS = [
+  { id: 'short', label: 'Short Range (TN 4)', baseTn: 4 },
+  { id: 'medium', label: 'Medium Range (TN 5)', baseTn: 5 },
+  { id: 'long', label: 'Long Range (TN 6)', baseTn: 6 },
+  { id: 'extreme', label: 'Extreme Range (TN 9)', baseTn: 9 }
 ];
 
 export const ROLL_ENGINES = {
