@@ -1,4 +1,4 @@
-import { TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import { ROLL_ENGINES, TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 
 const state = {
   ready: false,
@@ -12,7 +12,19 @@ const state = {
   expandedIds: [],
   items: [],
   sceneMetadata: {},
-  modal: null // { type: 'edit' | 'import', entity?: object }
+  modal: null,
+  diceEngine: ROLL_ENGINES.CONSOLE,
+  dicePlusReady: false,
+  dicePending: false,
+  diceForm: {
+    label: 'Success Test',
+    diceCount: 6,
+    baseTn: 4,
+    tnModifier: 0,
+    testType: 'success', // 'success' | 'open' | 'initiative'
+    ruleOfSix: true,
+    rollTarget: 'everyone'
+  }
 };
 
 const listeners = new Set();
