@@ -12,7 +12,8 @@ export const TABS = {
   DICE: 'dice',
   MATRIX: 'matrix',
   ASTRAL: 'astral',
-  DISPLAY: 'display'
+  DISPLAY: 'display',
+  GM_SCREEN: 'gm_screen'
 };
 
 export const COMBAT_SUBTABS = {
