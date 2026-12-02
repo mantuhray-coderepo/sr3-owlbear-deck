@@ -420,3 +420,157 @@
   color: var(--accent-secondary);
   border-color: rgba(255, 42, 109, 0.45);
 }
+/* Combat Tracker & Initiative Sub-Tab */
+.subtab-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 8px;
+}
+
+.subtab-btn {
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.subtab-btn.active {
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  background-color: rgba(0, 240, 255, 0.12);
+}
+
+.turn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.turn-counters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.counter-pill {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.counter-pill strong {
+  color: var(--accent-primary);
+  font-size: 13px;
+}
+
+.init-card {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  margin-bottom: 7px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.init-card.active-turn {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.35), inset 3px 0 0 var(--accent-primary);
+  background-color: rgba(0, 240, 255, 0.05);
+}
+
+.init-card.pass-exhausted {
+  opacity: 0.55;
+}
+
+.init-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  cursor: pointer;
+  gap: 8px;
+}
+
+.init-score-box {
+  min-width: 34px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 4px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.init-card.active-turn .init-score-box {
+  background-color: var(--accent-primary);
+  color: #090b0e;
+  border-color: var(--accent-primary);
+}
+
+.action-economy-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 10px;
+  border-top: 1px solid rgba(45, 51, 64, 0.65);
+  background-color: rgba(11, 13, 16, 0.35);
+  font-size: 11px;
+}
+
+.action-check-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.action-check-label.checked {
+  color: var(--accent-amber);
+  text-decoration: line-through;
+}
+
+.action-check-label.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.init-card-details {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-color);
+  background-color: rgba(11, 13, 16, 0.55);
+}
