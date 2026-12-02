@@ -1,5 +1,6 @@
 import OBR from 'https://esm.sh/@owlbear-rodeo/sdk@3.0.0';
 import {
+  ATTACHMENT_METADATA_KEY,
   CONTEXT_MENU_ADD_ROSTER_ID,
   CONTEXT_MENU_TOGGLE_INIT_ID,
   ENTITY_TYPES,
@@ -24,8 +25,27 @@ import {
   initDicePlusBridge,
   requestDicePlusRoll
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/dice-plus.js';
+import {
+  getDefaultDisplayConfig,
+  syncTokenAttachments
+} from 'https://sr3-owlbear-deck.onrender.com/src/integrations/token-attachments.js';
 
 const MAX_LOG_ENTRIES = 50;
+let attachmentTimer = null;
+
+function scheduleAttachmentSync() {
+  const state = getState();
+  if (state.playerRole !== 'GM' || !state.sceneReady) return;
+
+  if (attachmentTimer) clearTimeout(attachmentTimer);
+  attachmentTimer = setTimeout(async () => {
+    const latest = getState();
+    if (latest.playerRole !== 'GM' || !latest.sceneReady) return;
+    const encounter = getEncounterState(latest);
+    const entities = getAllSceneEntities(latest);
+    await syncTokenAttachments(entities, latest.items, encounter.displayConfig);
+  }, 80);
+}
 
 export function getEncounterState(state = getState()) {
   const raw = state.sceneMetadata?.[SCENE_METADATA_KEY] || {};
@@ -37,9 +57,39 @@ export function getEncounterState(state = getState()) {
       ...getDefaultEnvironment(),
       ...(raw.environment || {})
     },
+    displayConfig: {
+      ...getDefaultDisplayConfig(),
+      ...(raw.displayConfig || {})
+    },
     entities: Array.isArray(raw.entities) ? raw.entities : [],
     rollLog: Array.isArray(raw.rollLog) ? raw.rollLog : []
   };
+}
+
+export async function updateDisplayConfig(patch) {
+  const state = getState();
+  if (!state.sceneReady || state.playerRole !== 'GM') return;
+
+  const encounter = getEncounterState(state);
+  const nextConfig = {
+    ...encounter.displayConfig,
+    ...patch
+  };
+
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: {
+      ...encounter,
+      displayConfig: nextConfig
+    }
+  });
+}
+
+export async function forceSyncTokenAttachments() {
+  const state = getState();
+  if (!state.sceneReady || state.playerRole !== 'GM') return;
+  const encounter = getEncounterState(state);
+  const entities = getAllSceneEntities(state);
+  await syncTokenAttachments(entities, state.items, encounter.displayConfig);
 }
 
 export async function updateSceneEnvironment(patch) {
@@ -511,7 +561,8 @@ function registerContextMenus() {
         filter: {
           every: [
             { key: 'layer', value: 'CHARACTER' },
-            { key: ['metadata', ITEM_METADATA_KEY], value: undefined }
+            { key: ['metadata', ITEM_METADATA_KEY], value: undefined },
+            { key: ['metadata', ATTACHMENT_METADATA_KEY], value: undefined }
           ]
         }
       }
@@ -628,6 +679,7 @@ export function initOBRSync() {
     });
 
     registerContextMenus();
+    scheduleAttachmentSync();
 
     initDicePlusBridge(async (resolvedEntry) => {
       await appendRollLogEntry(resolvedEntry);
@@ -649,6 +701,7 @@ export function initOBRSync() {
           OBR.scene.getMetadata()
         ]);
         setState({ sceneReady: true, items: sceneItems, sceneMetadata: meta });
+        scheduleAttachmentSync();
       } else {
         setState({ sceneReady: false, items: [], sceneMetadata: {} });
       }
@@ -656,10 +709,12 @@ export function initOBRSync() {
 
     OBR.scene.items.onChange((updatedItems) => {
       setState({ items: updatedItems });
+      scheduleAttachmentSync();
     });
 
     OBR.scene.onMetadataChange((updatedMeta) => {
       setState({ sceneMetadata: updatedMeta });
+      scheduleAttachmentSync();
     });
   });
 }
