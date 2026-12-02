@@ -313,32 +313,24 @@ export async function rollInitiativeForEntities(targetIds = null) {
   const state = getState();
   if (!state.sceneReady) return;
 
-  const encounter = getEncounterState(state);
-  const targets = encounter.entities.filter((e) =>
+  const initialEncounter = getEncounterState(state);
+  const targets = initialEncounter.entities.filter((e) =>
     targetIds ? targetIds.includes(e.id) : Boolean(e.inInitiative)
   );
   if (targets.length === 0) return;
 
   const updatesById = new Map();
-  const newLogs = [];
 
   for (const entity of targets) {
     const profile = getInitiativeProfile(entity);
-    const evaluated = rollConsoleSR3({
+    const evaluated = await executeSR3Roll({
       diceCount: profile.dice,
       baseTn: profile.base,
       tnModifier: 0,
       testType: 'initiative',
       ruleOfSix: false,
-      label: `${entity.name} — Initiative`
-    });
-
-    newLogs.unshift({
-      ...evaluated,
-      engine: ROLL_ENGINES.CONSOLE,
-      rollerId: state.playerId,
-      rollerName: state.playerName || 'GM',
-      timestamp: Date.now()
+      label: `${entity.name} — Initiative`,
+      rollTarget: state.diceForm?.rollTarget || 'everyone'
     });
 
     updatesById.set(entity.id, {
@@ -351,22 +343,23 @@ export async function rollInitiativeForEntities(targetIds = null) {
     });
   }
 
-  const nextEntities = encounter.entities.map((e) => updatesById.get(e.id) || e);
-  const nextPass = targetIds ? encounter.pass : 1;
+  // Re-read latest encounter state after roll logging so rollLog updates aren't overwritten
+  const latestEncounter = getEncounterState(getState());
+  const nextEntities = latestEncounter.entities.map((e) => updatesById.get(e.id) || e);
+  const nextPass = targetIds ? latestEncounter.pass : 1;
   const sorted = buildInitiativeOrder(nextEntities, nextPass);
   const firstActive = sorted.find((c) => c._eff.canActInPass);
 
   await OBR.scene.setMetadata({
     [SCENE_METADATA_KEY]: {
-      ...encounter,
+      ...latestEncounter,
       pass: nextPass,
       activeCombatantId: targetIds
-        ? encounter.activeCombatantId || (firstActive ? firstActive.id : '')
+        ? latestEncounter.activeCombatantId || (firstActive ? firstActive.id : '')
         : firstActive
           ? firstActive.id
           : '',
-      entities: nextEntities,
-      rollLog: [...newLogs, ...encounter.rollLog].slice(0, MAX_LOG_ENTRIES)
+      entities: nextEntities
     }
   });
 
@@ -388,13 +381,11 @@ export async function advanceCombatPhase() {
 
   const currentIdx = eligible.findIndex((c) => c.id === encounter.activeCombatantId);
 
-  // Reset recoil of the combatant whose Combat Phase just ended
   const endingCombatantId = currentIdx >= 0 ? eligible[currentIdx].id : '';
   const entitiesAfterPhase = encounter.entities.map((e) =>
     e.id === endingCombatantId ? { ...e, recoil: 0 } : e
   );
 
-  // Move to next combatant in the current Pass
   if (currentIdx >= 0 && currentIdx + 1 < eligible.length) {
     await OBR.scene.setMetadata({
       [SCENE_METADATA_KEY]: {
@@ -409,7 +400,6 @@ export async function advanceCombatPhase() {
     return;
   }
 
-  // Check if anyone qualifies for the next Initiative Pass (-10)
   const nextPass = encounter.pass + 1;
   const nextPassOrdered = buildInitiativeOrder(entitiesAfterPhase, nextPass);
   const nextPassEligible = nextPassOrdered.filter((c) => c._eff.canActInPass);
@@ -433,7 +423,6 @@ export async function advanceCombatPhase() {
     return;
   }
 
-  // All passes exhausted -> automatically advance to Next Combat Turn & refresh Dice Pools
   await startNextCombatTurn();
 }
 
