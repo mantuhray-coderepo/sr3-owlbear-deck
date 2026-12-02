@@ -27,6 +27,30 @@ export const ASTRAL_SUBTABS = {
   ASTRAL_SPACE: 'astral_space'
 };
 
+export const MATRIX_SUBTABS = {
+  OPERATIONS: 'operations',
+  CYBERCOMBAT: 'cybercombat'
+};
+
+export const HOST_SECURITY_CODES = ['Blue', 'Green', 'Orange', 'Red'];
+
+export const ALERT_STATES = [
+  { id: 'none', label: 'No Alert (+0 TN)', tnMod: 0 },
+  { id: 'passive', label: 'Passive Alert (+2 TN)', tnMod: 2 },
+  { id: 'active', label: 'Active Alert (+4 TN)', tnMod: 4 }
+];
+
+export const MATRIX_OPERATIONS = [
+  { id: 'access', label: 'Log On / Access Node', subsystem: 'access', tallyWeight: 1 },
+  { id: 'analyze', label: 'Analyze Host / IC / Icon', subsystem: 'access', tallyWeight: 1 },
+  { id: 'locate_file', label: 'Locate Paydata / File', subsystem: 'index', tallyWeight: 1 },
+  { id: 'read_write', label: 'Download / Edit File', subsystem: 'files', tallyWeight: 2 },
+  { id: 'control_device', label: 'Control Slave / Security', subsystem: 'slave', tallyWeight: 2 },
+  { id: 'deceive', label: 'Deceive / Spoof Access', subsystem: 'control', tallyWeight: 1 },
+  { id: 'crash_ic', label: 'Crash IC / Utility', subsystem: 'control', tallyWeight: 2 },
+  { id: 'graceful_logoff', label: 'Graceful Log Off', subsystem: 'access', tallyWeight: 1 }
+];
+
 export const SPELL_CATEGORIES = [
   { id: 'combat', label: 'Combat' },
   { id: 'detection', label: 'Detection' },
