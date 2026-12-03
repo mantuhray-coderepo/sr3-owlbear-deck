@@ -90,7 +90,6 @@ export function getEncounterState(state = getState()) {
 }
 
 function serializeEncounterPayload(encounter) {
-  // Keep rollLog separated in ROLL_LOG_METADATA_KEY to avoid write collisions
   return {
     turn: encounter.turn,
     pass: encounter.pass,
@@ -145,7 +144,7 @@ export async function forceSyncTokenAttachments() {
   if (!state.sceneReady || !isGM(state)) return;
   const encounter = getEncounterState(state);
   const entities = getAllSceneEntities(state);
-  await syncTokenAttachments(entities, state.items, encounter.displayConfig);
+  await syncTokenAttachments(entities, state.items, encounter.displayConfig, true);
 }
 
 export async function updateSceneEnvironment(patch) {
@@ -193,6 +192,18 @@ export async function appendRollLogEntry(entry) {
   });
 }
 
+async function appendRollLogBatch(entries) {
+  const state = getState();
+  if (!state.sceneReady || !entries || entries.length === 0) return;
+
+  const existingLog = getSceneRollLog(state);
+  const nextLog = [...entries.reverse(), ...existingLog].slice(0, MAX_LOG_ENTRIES);
+
+  await OBR.scene.setMetadata({
+    [ROLL_LOG_METADATA_KEY]: nextLog
+  });
+}
+
 export async function clearRollLog() {
   const state = getState();
   if (!state.sceneReady || !isGM(state)) return;
@@ -214,12 +225,14 @@ export async function executeSR3Roll(options = {}) {
   const entry = {
     ...evaluated,
     engine: ROLL_ENGINES.CONSOLE,
-    rollerId: state.playerId,
-    rollerName: state.playerName || 'Unknown',
+    rollerId: options.playerId || state.playerId,
+    rollerName: options.playerName || state.playerName || 'Unknown',
     timestamp: Date.now()
   };
 
-  await appendRollLogEntry(entry);
+  if (!options.suppressLog) {
+    await appendRollLogEntry(entry);
+  }
   return entry;
 }
 
@@ -281,7 +294,6 @@ export async function saveEntity(entity) {
     return;
   }
 
-  // Prevent non-GM players from reassigning ownership or GM visibility flags
   const protectedEntity =
     existingIndex >= 0 && !isGM(state)
       ? {
@@ -436,6 +448,12 @@ export async function deleteEntity(entityId) {
   }
 }
 
+/**
+ * Rolls Initiative for active entities:
+ * - GM-controlled entities (!entity.ownerId) always roll instantaneously via Text Console RNG.
+ * - Player-owned entities (Boolean(entity.ownerId)) roll in parallel via Dice+ (when enabled)
+ *   with rollTarget: 'self' and playerId: entity.ownerId so each player sees only their own 3D dice.
+ */
 export async function rollInitiativeForEntities(targetIds = null) {
   const state = getState();
   if (!state.sceneReady) return;
@@ -450,7 +468,12 @@ export async function rollInitiativeForEntities(targetIds = null) {
   });
   if (targets.length === 0) return;
 
+  const playersById = new Map(state.players.map((p) => [p.id, p]));
+  const useDicePlusForPlayers = state.diceEngine === ROLL_ENGINES.DICE_PLUS;
+
   const updatesById = new Map();
+  const logEntries = [];
+  const playerRollTasks = [];
 
   for (const entity of targets) {
     const profile = getInitiativeProfile(entity);
@@ -469,25 +492,78 @@ export async function rollInitiativeForEntities(targetIds = null) {
       continue;
     }
 
-    const evaluated = await executeSR3Roll({
+    const isPlayerOwned = Boolean(entity.ownerId);
+    const ownerPlayer = isPlayerOwned ? playersById.get(entity.ownerId) : null;
+    const ownerPresentInRoom = Boolean(ownerPlayer);
+
+    const rollOpts = {
       diceCount: profile.dice,
       baseTn: profile.base,
       tnModifier: -appliedPenalty,
       testType: 'initiative',
       ruleOfSix: false,
       label: `${entity.name} — Initiative`,
-      rollTarget: state.diceForm?.rollTarget || 'everyone'
-    });
+      suppressLog: true
+    };
 
-    updatesById.set(entity.id, {
-      ...entity,
-      inInitiative: true,
-      initiativeRoll: evaluated.sumTotal,
-      initiativeScore: Math.max(0, evaluated.successes),
-      rolledPenalty: appliedPenalty,
-      recoil: 0,
-      actions: createEmptyActionEconomy()
-    });
+    if (isPlayerOwned && useDicePlusForPlayers && ownerPresentInRoom) {
+      playerRollTasks.push(
+        (async () => {
+          let evaluated;
+          try {
+            evaluated = await requestDicePlusRoll({
+              ...rollOpts,
+              rollTarget: 'self',
+              playerId: entity.ownerId,
+              playerName: ownerPlayer.name || entity.name,
+              timeoutMs: 10000
+            });
+          } catch {
+            // Fallback to instant console RNG if player's Dice+ client doesn't respond
+            evaluated = await executeSR3Roll({
+              ...rollOpts,
+              engine: ROLL_ENGINES.CONSOLE,
+              playerId: entity.ownerId,
+              playerName: ownerPlayer.name || entity.name
+            });
+          }
+
+          logEntries.push(evaluated);
+          updatesById.set(entity.id, {
+            ...entity,
+            inInitiative: true,
+            initiativeRoll: evaluated.sumTotal,
+            initiativeScore: Math.max(0, evaluated.successes),
+            rolledPenalty: appliedPenalty,
+            recoil: 0,
+            actions: createEmptyActionEconomy()
+          });
+        })()
+      );
+    } else {
+      // GM-controlled entities (or offline owners / console mode) resolve instantaneously
+      const evaluated = await executeSR3Roll({
+        ...rollOpts,
+        engine: ROLL_ENGINES.CONSOLE,
+        playerId: entity.ownerId || state.playerId,
+        playerName: ownerPlayer?.name || state.playerName || 'GM'
+      });
+
+      logEntries.push(evaluated);
+      updatesById.set(entity.id, {
+        ...entity,
+        inInitiative: true,
+        initiativeRoll: evaluated.sumTotal,
+        initiativeScore: Math.max(0, evaluated.successes),
+        rolledPenalty: appliedPenalty,
+        recoil: 0,
+        actions: createEmptyActionEconomy()
+      });
+    }
+  }
+
+  if (playerRollTasks.length > 0) {
+    await Promise.all(playerRollTasks);
   }
 
   const latestEncounter = getEncounterState(getState());
@@ -508,6 +584,10 @@ export async function rollInitiativeForEntities(targetIds = null) {
       entities: nextEntities
     })
   });
+
+  if (logEntries.length > 0) {
+    await appendRollLogBatch(logEntries);
+  }
 
   await syncTokensFromEntities(Array.from(updatesById.values()));
 }
