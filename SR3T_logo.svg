@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" role="img" aria-labelledby="title desc">
+  <title id="title">SR3T futuristic monochrome logo</title>
+  <desc id="desc">A bold angular SR3T wordmark inside a symmetrical futuristic technical badge.</desc>
+  <rect width="1200" height="600" fill="#000"/>
+  <g fill="none" stroke="#fff" stroke-linejoin="miter">
+    <!-- Outer badge -->
+    <path stroke-width="12" d="M40 205 105 140h155l75-76h430l75 76h155l65 65v190l-65 65H840l-75 76H335l-75-76H105l-65-65Z"/>
+    <path stroke-width="7" d="M72 218 122 168h153l72-72h406l72 72h153l50 50v164l-50 50H878l-72 72H394l-72-72H122l-50-50Z"/>
+    <!-- Upper and lower arcs -->
+    <path stroke-width="15" d="M360 143a250 250 0 0 1 480 0"/>
+    <path stroke-width="15" d="M360 457a250 250 0 0 0 480 0"/>
+    <!-- Inner framing -->
+    <path stroke-width="8" d="M94 235 145 184h910l51 51M94 365l51 51h910l51-51"/>
+    <!-- Side circuit accents -->
+    <path stroke-width="10" d="M175 165h90l-36 37h-90ZM935 165h90l36 37h-90ZM175 435h90l-36-37h-90ZM935 435h90l36-37h-90"/>
+    <path stroke-width="6" d="M292 165h26l-37 37h-26ZM908 165h-26l37 37h26ZM292 435h26l-37-37h-26ZM908 435h-26l37-37h26Z"/>
+  </g>
+  <!-- Angular custom-drawn SR3T lettering -->
+  <g fill="#fff">
+    <!-- S -->
+    <path d="M120 255h235l-38 42H170l-18 19 22 20h151l44 42-40 42H91l40-43h181l18-18-21-20H158l-42-41Z"/>
+    <!-- R -->
+    <path d="M385 255h205l42 42v45l-42 42h-62l85 78h-79l-81-78h-18v78h-50Zm50 43v43h112l18-18-25-25Z"/>
+    <!-- 3 -->
+    <path d="M655 255h203l40 42v35l-32 29 32 29v35l-40 37H655l-40-42h194l20-17-20-20H681v-42h128l20-19-20-24H615Z"/>
+    <!-- T -->
+    <path d="M900 255h206l39 42h-99v165h-55V297h-51Z"/>
+  </g>
+  <!-- Small registration marks -->
+  <g fill="#fff">
+    <rect x="555" y="205" width="90" height="6"/>
+    <rect x="555" y="389" width="90" height="6"/>
+    <path d="M70 290h16v20H70zM1114 290h16v20h-16zM70 290h16v20H70zM1114 290h16v20h-16z"/>
+  </g>
+</svg>
