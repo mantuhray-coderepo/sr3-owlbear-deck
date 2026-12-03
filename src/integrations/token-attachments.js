@@ -3,6 +3,8 @@ import { ATTACHMENT_METADATA_KEY } from 'https://sr3-owlbear-deck.onrender.com/s
 
 let syncInProgress = false;
 let pendingSyncArgs = null;
+let cachedGridDpi = null;
+let lastSyncSignature = '';
 
 export function getDefaultDisplayConfig() {
   return {
@@ -13,10 +15,27 @@ export function getDefaultDisplayConfig() {
   };
 }
 
-/**
- * Computes exact scene-space bounds and centered bottom anchor for a token,
- * scaling proportionally whenever the token is resized.
- */
+function buildSyncSignature(entities, itemsById, cfg) {
+  const parts = [
+    cfg.showTokenStatus ? 1 : 0,
+    cfg.showTokenName ? 1 : 0,
+    cfg.showWoundStun ? 1 : 0,
+    cfg.showWhenUninjured ? 1 : 0
+  ];
+
+  for (const e of entities) {
+    if (!e.tokenId) continue;
+    const t = itemsById.get(e.tokenId);
+    parts.push(
+      `${e.tokenId}:${e.name}:${e.isVisible ? 1 : 0}:${e.condition?.physical || 0}:${e.condition?.stun || 0}:` +
+        (t
+          ? `${Math.round(t.position?.x || 0)},${Math.round(t.position?.y || 0)},${Number(t.scale?.x || 1).toFixed(3)},${Number(t.scale?.y || 1).toFixed(3)},${t.visible !== false ? 1 : 0}`
+          : 'missing')
+    );
+  }
+  return parts.join('|');
+}
+
 function computeTokenAnchorMetrics(token, gridDpi) {
   const pos = token.position || { x: 0, y: 0 };
   const scaleX = Math.abs(Number(token.scale?.x) || 1);
@@ -78,27 +97,31 @@ function buildBarRect({ x, y, width, height, fillColor, strokeColor, strokeWidth
     .build();
 }
 
-/**
- * Synchronizes stacked Red (Physical) & Orange (Stun) wound bars and centered Name labels
- * beneath linked tokens in the active scene.
- * Bars start empty at 0 wounds and fill left-to-right as damage increases (1..10 boxes).
- */
-export async function syncTokenAttachments(entities, items, displayConfig = getDefaultDisplayConfig()) {
+export async function syncTokenAttachments(entities, items, displayConfig = getDefaultDisplayConfig(), force = false) {
   if (syncInProgress) {
-    pendingSyncArgs = { entities, items, displayConfig };
+    pendingSyncArgs = { entities, items, displayConfig, force };
     return;
   }
 
   syncInProgress = true;
-  let currentArgs = { entities, items, displayConfig };
+  let currentArgs = { entities, items, displayConfig, force };
 
   try {
     while (currentArgs) {
-      const { entities: activeEntities, items: sceneItems, displayConfig: cfg } = currentArgs;
+      const { entities: activeEntities, items: sceneItems, displayConfig: cfg, force: isForced } = currentArgs;
       pendingSyncArgs = null;
 
-      const gridDpi = await OBR.scene.grid.getDpi();
       const itemsById = new Map(sceneItems.map((i) => [i.id, i]));
+      const nextSig = buildSyncSignature(activeEntities, itemsById, cfg);
+      if (!isForced && nextSig === lastSyncSignature) {
+        currentArgs = null;
+        continue;
+      }
+
+      if (!cachedGridDpi || isForced) {
+        cachedGridDpi = await OBR.scene.grid.getDpi();
+      }
+      const gridDpi = cachedGridDpi;
 
       const existingByKey = new Map();
       const toDeleteIds = [];
@@ -140,7 +163,6 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
             const maxInnerW = Math.max(4, metrics.barWidth - innerPad * 2);
             const innerH = Math.max(3, metrics.barHeight - innerPad * 2);
 
-            // Empty at 0 wounds, fills proportionally up to 10 boxes
             const physRatio = physBoxes / 10;
             const stunRatio = stunBoxes / 10;
 
@@ -161,7 +183,7 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
                 y: cursorY + innerPad,
                 w: maxInnerW * physRatio,
                 h: innerH,
-                fill: '#ff2a6d', // Red for Physical wounds
+                fill: '#ff2a6d',
                 stroke: '#ff2a6d',
                 strokeW: 0
               },
@@ -181,7 +203,7 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
                 y: cursorY + metrics.barHeight + metrics.barGap + innerPad,
                 w: maxInnerW * stunRatio,
                 h: innerH,
-                fill: '#f59e0b', // Orange for Stun damage
+                fill: '#f59e0b',
                 stroke: '#f59e0b',
                 strokeW: 0
               }
@@ -337,7 +359,8 @@ export async function syncTokenAttachments(entities, items, displayConfig = getD
         });
       }
 
-      // If another state/toggle update queued while OBR SDK calls ran, immediately process latest snapshot
+      lastSyncSignature = nextSig;
+
       if (pendingSyncArgs) {
         const freshItems = await OBR.scene.items.getItems();
         currentArgs = {
