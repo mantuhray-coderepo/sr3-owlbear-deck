@@ -6,6 +6,15 @@ import { evaluateSR3Dice } from 'https://sr3-owlbear-deck.onrender.com/src/rules
 const pendingRolls = new Map();
 let initialized = false;
 
+export function cancelPendingDicePlusRolls() {
+  for (const [, pending] of pendingRolls.entries()) {
+    clearTimeout(pending.timer);
+    pending.reject(new Error('Dice+ roll cancelled by user.'));
+  }
+  pendingRolls.clear();
+  setState({ dicePending: false });
+}
+
 export async function checkDicePlusReady(timeoutMs = 1000) {
   const requestId = crypto.randomUUID
     ? crypto.randomUUID()
