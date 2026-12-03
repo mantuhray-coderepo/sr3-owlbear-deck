@@ -35,8 +35,12 @@ function renderTabBar(container, state) {
 
   if (state.playerRole === 'GM') {
     tabs.push({ id: TABS.DISPLAY, label: 'Display' });
-    tabs.push({ id: TABS.GM_SCREEN, label: 'GM Screen' });
   }
+
+  tabs.push({
+    id: TABS.GM_SCREEN,
+    label: state.playerRole === 'GM' ? 'GM Screen' : 'Reference'
+  });
 
   container.innerHTML = tabs
     .map(
@@ -61,7 +65,6 @@ function renderApp(state) {
   const contentEl = document.getElementById('tab-content');
   const modalEl = document.getElementById('modal-root');
 
-  // Check if only canvas item positions/scales changed without touching SR3 entity metadata
   const itemsChanged = state.items !== lastItemsRef;
   lastItemsRef = state.items;
 
@@ -70,7 +73,6 @@ function renderApp(state) {
     const tokenMetaChanged = nextTokenSig !== lastTokenMetaSignature;
     lastTokenMetaSignature = nextTokenSig;
 
-    // On non-Display tabs, ignore pure canvas token movements so active inputs keep focus
     if (!tokenMetaChanged && state.activeTab !== TABS.DISPLAY && !state.modal) {
       return;
     }
