@@ -104,18 +104,6 @@ let openSectionIds = new Set(['formulas', 'combat']);
 let searchQuery = '';
 
 export function renderGmScreenTab(container, state) {
-  if (state.playerRole !== 'GM') {
-    container.innerHTML = `
-      <div class="status-card">
-        <p><strong>GM Access Only</strong></p>
-        <p style="color: var(--text-muted); margin-top: 6px;">
-          The GM Screen reference charts are restricted to the Game Master.
-        </p>
-      </div>
-    `;
-    return;
-  }
-
   const q = searchQuery.trim().toLowerCase();
   const filteredSections = GM_SECTIONS.map((sec) => {
     if (!q) return sec;
