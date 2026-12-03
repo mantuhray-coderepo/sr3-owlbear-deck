@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <path fill="#000000" fill-rule="evenodd" d="
+    M 24 6 H 104 L 122 24 V 104 L 104 122 H 24 L 6 104 V 24 Z
+    M 27 14 L 14 27 V 101 L 27 114 H 101 L 114 101 V 27 L 101 14 Z
+    M 18 46 V 67 H 30 V 73 H 18 V 82 H 38 V 60 H 26 V 54 H 38 V 46 Z
+    M 43 46 V 82 H 51 V 68 H 54 L 58 82 H 67 L 62 67 L 65 64 V 46 Z
+    M 51 54 H 57 V 61 H 51 Z
+    M 70 46 V 54 H 82 V 60 H 73 V 68 H 82 V 74 H 70 V 82 H 90 V 46 Z
+    M 94 46 V 54 H 100 V 82 H 108 V 54 H 114 V 46 Z
+  "/>
+</svg>
