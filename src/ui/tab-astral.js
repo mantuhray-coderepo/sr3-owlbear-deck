@@ -15,6 +15,7 @@ import {
   rollInitiativeForEntities,
   saveEntity
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
+import { applyConditionDamage } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import {
   calculateAstralDamage,
   calculateConjuringDrainOutcome,
@@ -28,10 +29,10 @@ import { createDefaultEntity } from 'https://sr3-owlbear-deck.onrender.com/src/i
 
 function escapeHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function getMagicianEntities(entities) {
@@ -87,7 +88,7 @@ function renderSorcerySubTab(container, state, caster, allEntities, encounter) {
   container.innerHTML = `
     <div class="status-card" style="margin-bottom: 10px;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-purple);">1. SPELLCASTING & FORCE</strong>
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-purple);">1. SPELLCASTING &amp; FORCE</strong>
         <button type="button" class="btn btn-sm" id="btn-reset-sorcery">Reset</button>
       </div>
 
@@ -376,10 +377,7 @@ function renderSorcerySubTab(container, state, caster, allEntities, encounter) {
     const track = drainOutcome.drainTrack;
     await patchEntity(caster.id, (curr) => ({
       ...curr,
-      condition: {
-        ...(curr.condition || { physical: 0, stun: 0 }),
-        [track]: Math.min(10, (Number(curr.condition?.[track]) || 0) + drainOutcome.boxesToApply)
-      }
+      condition: applyConditionDamage(curr.condition, track, drainOutcome.boxesToApply)
     }));
     updateForm({ drainApplied: true });
   });
@@ -512,7 +510,7 @@ function renderConjuringSubTab(container, state, caster, encounter) {
 
     <div class="status-card">
       <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary); display: block; margin-bottom: 6px;">
-        2. ACTIVE SPIRITS & SERVICES (${spirits.length})
+        2. ACTIVE SPIRITS &amp; SERVICES (${spirits.length})
       </strong>
       ${
         spirits.length === 0
@@ -585,10 +583,7 @@ function renderConjuringSubTab(container, state, caster, encounter) {
     const track = drainOutcome.drainTrack;
     await patchEntity(caster.id, (curr) => ({
       ...curr,
-      condition: {
-        ...(curr.condition || { physical: 0, stun: 0 }),
-        [track]: Math.min(10, (Number(curr.condition?.[track]) || 0) + drainOutcome.boxesToApply)
-      }
+      condition: applyConditionDamage(curr.condition, track, drainOutcome.boxesToApply)
     }));
     updateForm({ drainApplied: true });
   });
@@ -631,7 +626,6 @@ function renderConjuringSubTab(container, state, caster, encounter) {
     });
   });
 
-  // Spawn Spirit directly into the Scene Roster & Initiative with Force stats
   container.querySelectorAll('[data-sp-spawn-idx]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const idx = Number(btn.dataset.spSpawnIdx);
@@ -713,7 +707,7 @@ function renderAstralSpaceSubTab(container, state, caster, allEntities) {
   container.innerHTML = `
     <div class="status-card" style="margin-bottom: 10px;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-purple);">ASTRAL PRESENCE & ATTRIBUTES</strong>
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-purple);">ASTRAL PRESENCE &amp; ATTRIBUTES</strong>
         <button type="button" class="btn btn-sm btn-primary" id="btn-roll-astral-init">Roll Astral Init</button>
       </div>
 
@@ -903,10 +897,7 @@ function renderAstralSpaceSubTab(container, state, caster, allEntities) {
     if (form.damageApplied || astralDamage.boxesToApply <= 0) return;
     await patchEntity(defender.id, (curr) => ({
       ...curr,
-      condition: {
-        ...(curr.condition || { physical: 0, stun: 0 }),
-        physical: Math.min(10, (Number(curr.condition?.physical) || 0) + astralDamage.boxesToApply)
-      }
+      condition: applyConditionDamage(curr.condition, 'physical', astralDamage.boxesToApply)
     }));
     updateForm({ damageApplied: true });
   });
@@ -944,7 +935,7 @@ export function renderAstralTab(container, state) {
       <div class="status-card">
         <p><strong>No Awakened Entities in Scene</strong></p>
         <p style="color: var(--text-muted); margin-top: 6px;">
-          Add a Magician, Shaman, Adept, or Spirit with Magic ≥ 1 in the Roster tab to use Sorcery, Conjuring, and Astral Space tools.
+          Add a Magician, Shaman, Adept, or Spirit with Magic &ge; 1 in the Roster tab to use Sorcery, Conjuring, and Astral Space tools.
         </p>
       </div>
     `;
@@ -970,10 +961,10 @@ export function renderAstralTab(container, state) {
 
     <div class="subtab-bar">
       <button type="button" class="subtab-btn ${state.astralSubTab === ASTRAL_SUBTABS.SORCERY ? 'active' : ''}" data-astral-subtab="${ASTRAL_SUBTABS.SORCERY}">
-        Sorcery & Drain
+        Sorcery &amp; Drain
       </button>
       <button type="button" class="subtab-btn ${state.astralSubTab === ASTRAL_SUBTABS.CONJURING ? 'active' : ''}" data-astral-subtab="${ASTRAL_SUBTABS.CONJURING}">
-        Conjuring & Spirits
+        Conjuring &amp; Spirits
       </button>
       <button type="button" class="subtab-btn ${state.astralSubTab === ASTRAL_SUBTABS.ASTRAL_SPACE ? 'active' : ''}" data-astral-subtab="${ASTRAL_SUBTABS.ASTRAL_SPACE}">
         Astral Space
