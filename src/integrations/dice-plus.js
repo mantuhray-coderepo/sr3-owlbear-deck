@@ -6,6 +6,15 @@ import { evaluateSR3Dice } from 'https://sr3-owlbear-deck.onrender.com/src/rules
 const pendingRolls = new Map();
 let initialized = false;
 
+export function cancelPendingDicePlusRolls() {
+  for (const [, pending] of pendingRolls.entries()) {
+    clearTimeout(pending.timer);
+    pending.reject(new Error('Dice+ roll cancelled by user.'));
+  }
+  pendingRolls.clear();
+  setState({ dicePending: false });
+}
+
 export async function checkDicePlusReady(timeoutMs = 1000) {
   const requestId = crypto.randomUUID
     ? crypto.randomUUID()
@@ -52,7 +61,9 @@ export function initDicePlusBridge(onResolvedRoll) {
 
     pendingRolls.delete(payload.rollId);
     clearTimeout(pending.timer);
-    setState({ dicePending: false, dicePlusReady: true });
+    if (pendingRolls.size === 0) {
+      setState({ dicePending: false, dicePlusReady: true });
+    }
 
     const groups = payload.result?.groups || [];
     const diceValues = [];
@@ -70,12 +81,12 @@ export function initDicePlusBridge(onResolvedRoll) {
     const entry = {
       ...evaluated,
       engine: 'dice_plus',
-      rollerId: payload.playerId || pending.playerId,
-      rollerName: payload.playerName || pending.playerName,
+      rollerId: pending.playerId,
+      rollerName: pending.playerName,
       timestamp: Date.now()
     };
 
-    if (onResolvedRoll) {
+    if (onResolvedRoll && !pending.suppressLog) {
       await onResolvedRoll(entry);
     }
     pending.resolve(entry);
@@ -90,7 +101,9 @@ export function initDicePlusBridge(onResolvedRoll) {
 
     pendingRolls.delete(err.rollId);
     clearTimeout(pending.timer);
-    setState({ dicePending: false });
+    if (pendingRolls.size === 0) {
+      setState({ dicePending: false });
+    }
     pending.reject(new Error(err.error || 'Dice+ roll failed'));
   });
 
@@ -104,7 +117,11 @@ export async function requestDicePlusRoll({
   testType = 'success',
   ruleOfSix = true,
   label = 'Skill Test',
-  rollTarget = 'everyone'
+  rollTarget = 'everyone',
+  playerId: overridePlayerId = '',
+  playerName: overridePlayerName = '',
+  suppressLog = false,
+  timeoutMs = 15000
 } = {}) {
   const state = getState();
   const count = Math.max(1, Math.min(100, Number(diceCount) || 1));
@@ -113,8 +130,8 @@ export async function requestDicePlusRoll({
   const notation = `${count}d6${explode ? '!!' : ''}${cleanLabel ? ` # ${cleanLabel}` : ''}`;
 
   const rollId = `sr3_roll_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const playerId = state.playerId || (await OBR.player.getId());
-  const playerName = state.playerName || (await OBR.player.getName());
+  const playerId = overridePlayerId || state.playerId || (await OBR.player.getId());
+  const playerName = overridePlayerName || state.playerName || (await OBR.player.getName());
 
   setState({ dicePending: true });
 
@@ -122,10 +139,12 @@ export async function requestDicePlusRoll({
     const timer = setTimeout(() => {
       if (pendingRolls.has(rollId)) {
         pendingRolls.delete(rollId);
-        setState({ dicePending: false });
-        reject(new Error('Dice+ did not respond within 15 seconds. Ensure Dice+ is enabled in the room.'));
+        if (pendingRolls.size === 0) {
+          setState({ dicePending: false });
+        }
+        reject(new Error('Dice+ did not respond within timeout. Ensure Dice+ is enabled in the room.'));
       }
-    }, 15000);
+    }, timeoutMs);
 
     pendingRolls.set(rollId, {
       resolve,
@@ -133,6 +152,7 @@ export async function requestDicePlusRoll({
       timer,
       playerId,
       playerName,
+      suppressLog,
       options: { baseTn, tnModifier, testType, label }
     });
 

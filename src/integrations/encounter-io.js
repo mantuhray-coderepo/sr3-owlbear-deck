@@ -7,6 +7,31 @@ import {
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import { createEmptyActionEconomy } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
 
+const MAX_IMPORT_BATCH = 50;
+const BLOCKED_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+
+function sanitizeString(val, maxLen = 200) {
+  if (val === null || val === undefined) return '';
+  return String(val).slice(0, maxLen);
+}
+
+function sanitizeId(rawId, fallbackId) {
+  const clean = sanitizeString(rawId, 64).replace(/[^a-zA-Z0-9_-]/g, '');
+  return clean || fallbackId;
+}
+
+function pickCleanNumbers(sourceObj, templateObj) {
+  const result = { ...templateObj };
+  if (!sourceObj || typeof sourceObj !== 'object') return result;
+  for (const key of Object.keys(templateObj)) {
+    if (BLOCKED_KEYS.has(key)) continue;
+    if (key in sourceObj) {
+      result[key] = Number(sourceObj[key]) || 0;
+    }
+  }
+  return result;
+}
+
 export function createEnhancement({
   name = 'Reflex Enhancement',
   source = ENHANCEMENT_SOURCES.CYBERWARE,
@@ -14,10 +39,14 @@ export function createEnhancement({
   initDiceMod = 1,
   active = true
 } = {}) {
+  const cleanSource = Object.values(ENHANCEMENT_SOURCES).includes(source)
+    ? source
+    : ENHANCEMENT_SOURCES.OTHER;
+
   return {
     id: `enh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    name,
-    source,
+    name: sanitizeString(name, 80) || 'Reflex Enhancement',
+    source: cleanSource,
     reactionMod: Number(reactionMod) || 0,
     initDiceMod: Number(initDiceMod) || 0,
     active: Boolean(active)
@@ -131,16 +160,23 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
 }
 
 export function normalizeImportedEntity(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Entity entry must be a JSON object.');
+  }
+
   const type = Object.values(ENTITY_TYPES).includes(raw.type) ? raw.type : ENTITY_TYPES.NPC;
   const template = createDefaultEntity(type);
 
   const normalized = {
     ...template,
-    ...raw,
-    id: raw.id || template.id,
+    id: sanitizeId(raw.id, template.id),
+    name: sanitizeString(raw.name, 80) || template.name,
     type,
+    ownerId: sanitizeString(raw.ownerId, 64),
+    tokenId: sanitizeString(raw.tokenId, 64),
     isVisible: typeof raw.isVisible === 'boolean' ? raw.isVisible : type === ENTITY_TYPES.PC,
     inInitiative: Boolean(raw.inInitiative),
+    initiativeDice: Math.max(1, Math.min(10, Number(raw.initiativeDice) || 1)),
     initiativeRoll: Number(raw.initiativeRoll) || 0,
     initiativeScore: Number(raw.initiativeScore) || 0,
     rolledPenalty: Number(raw.rolledPenalty) || 0,
@@ -148,27 +184,37 @@ export function normalizeImportedEntity(raw) {
     movement: Object.values(MOVEMENT_MODES).includes(raw.movement)
       ? raw.movement
       : MOVEMENT_MODES.STATIONARY,
-    recoil: Number(raw.recoil) || 0,
+    recoil: Math.max(0, Number(raw.recoil) || 0),
     smartlinkActive: Boolean(raw.smartlinkActive),
-    sustainedSpells: Number(raw.sustainedSpells) || 0,
+    sustainedSpells: Math.max(0, Number(raw.sustainedSpells) || 0),
     tempInitMod: Number(raw.tempInitMod) || 0,
     customTnMod: Number(raw.customTnMod) || 0,
     astralState: ['physical', 'perceiving', 'projecting'].includes(raw.astralState)
       ? raw.astralState
       : 'physical',
-    spirits: Array.isArray(raw.spirits) ? raw.spirits : [],
+    spirits: Array.isArray(raw.spirits)
+      ? raw.spirits.slice(0, 20).map((s) => ({
+          id: sanitizeId(s?.id, `sp_${Math.random().toString(36).slice(2, 7)}`),
+          spiritType: sanitizeString(s?.spiritType, 60) || 'Spirit',
+          force: Math.max(1, Math.min(20, Number(s?.force) || 4)),
+          services: Math.max(0, Math.min(50, Number(s?.services) || 1))
+        }))
+      : [],
     enhancements: Array.isArray(raw.enhancements)
-      ? raw.enhancements.map((e) => createEnhancement(e))
+      ? raw.enhancements.slice(0, 20).map((e) => createEnhancement(e))
       : [],
     actions: {
-      ...createEmptyActionEconomy(),
-      ...(raw.actions || {})
+      free: Boolean(raw.actions?.free),
+      simple1: Boolean(raw.actions?.simple1),
+      simple2: Boolean(raw.actions?.simple2),
+      complex: Boolean(raw.actions?.complex)
     },
     condition: {
-      physical: Number(raw.condition?.physical) || 0,
-      stun: Number(raw.condition?.stun) || 0,
-      persona: Number(raw.condition?.persona) || 0
-    }
+      physical: Math.min(10, Math.max(0, Number(raw.condition?.physical) || 0)),
+      stun: Math.min(10, Math.max(0, Number(raw.condition?.stun) || 0)),
+      persona: Math.min(10, Math.max(0, Number(raw.condition?.persona) || 0))
+    },
+    notes: sanitizeString(raw.notes, 1000)
   };
 
   if (
@@ -190,27 +236,44 @@ export function normalizeImportedEntity(raw) {
           active: true
         })
       );
-      if (normalized.attributes) {
-        normalized.attributes.reactionMod = 0;
-      }
       normalized.initiativeDice = 1;
     }
   }
 
   if (normalized.attributes) {
-    normalized.attributes = { ...template.attributes, ...normalized.attributes };
+    normalized.attributes = pickCleanNumbers(raw.attributes, template.attributes);
+    if (normalized.enhancements.length > 0) {
+      normalized.attributes.reactionMod = 0;
+    }
   }
   if (normalized.armor) {
-    normalized.armor = { ...template.armor, ...normalized.armor };
+    normalized.armor = pickCleanNumbers(raw.armor, template.armor);
   }
   if (normalized.vehicle) {
-    normalized.vehicle = { ...template.vehicle, ...normalized.vehicle };
+    normalized.vehicle = pickCleanNumbers(raw.vehicle, template.vehicle);
   }
   if (normalized.deck) {
-    normalized.deck = { ...template.deck, ...normalized.deck };
+    normalized.deck = pickCleanNumbers(raw.deck, template.deck);
   }
   if (normalized.ic) {
-    normalized.ic = { ...template.ic, ...normalized.ic };
+    const icClass = ['White', 'Gray', 'Black'].includes(raw.ic?.icClass)
+      ? raw.ic.icClass
+      : 'White';
+    normalized.ic = {
+      icClass,
+      icType: sanitizeString(raw.ic?.icType, 60) || 'Probe',
+      rating: Math.max(1, Math.min(20, Number(raw.ic?.rating) || 4))
+    };
+  }
+
+  if ('metatype' in template) {
+    normalized.metatype = sanitizeString(raw.metatype, 40) || template.metatype;
+  }
+  if ('skills' in template) {
+    normalized.skills = sanitizeString(raw.skills, 600);
+  }
+  if ('powersOrSpells' in template) {
+    normalized.powersOrSpells = sanitizeString(raw.powersOrSpells, 800);
   }
 
   const derived = computeDerivedStats(normalized);
@@ -223,9 +286,16 @@ export function parseImportedJSON(jsonText) {
   const parsed = JSON.parse(jsonText);
   const list = Array.isArray(parsed)
     ? parsed
-    : Array.isArray(parsed.entities)
+    : Array.isArray(parsed?.entities)
       ? parsed.entities
       : [parsed];
+
+  if (list.length === 0) {
+    throw new Error('JSON contains no entities.');
+  }
+  if (list.length > MAX_IMPORT_BATCH) {
+    throw new Error(`Import batch exceeds maximum of ${MAX_IMPORT_BATCH} entities.`);
+  }
 
   return list.map(normalizeImportedEntity);
 }

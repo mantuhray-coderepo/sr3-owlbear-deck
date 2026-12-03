@@ -32,6 +32,7 @@ import {
   createEmptyActionEconomy,
   getInitiativePenalty
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
+import { applyConditionDamage } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import {
@@ -226,7 +227,7 @@ function renderInitiativeSubTab(container, state) {
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px; flex-wrap: wrap; gap: 6px;">
                       <span style="font-size: 11px; color: var(--text-muted);">
-                        Phys: ${c.condition?.physical || 0}/10 (-${c._eff.physWoundPenalty}) • Stun: ${c.condition?.stun || 0}/10 (-${c._eff.stunWoundPenalty}) • Formula: ${initFormulaTooltip}
+                        Phys: ${c.condition?.physical || 0}/10${c.condition?.physicalOverflow ? ` (+${c.condition.physicalOverflow} ovf)` : ''} (-${c._eff.physWoundPenalty}) • Stun: ${c.condition?.stun || 0}/10 (-${c._eff.stunWoundPenalty}) • Formula: ${initFormulaTooltip}
                       </span>
                       ${
                         isGM
@@ -837,7 +838,6 @@ function renderResolverSubTab(container, state) {
     }
   `;
 
-  // Attack mode & reset
   container.querySelectorAll('[data-atk-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = btn.dataset.atkMode;
@@ -861,7 +861,6 @@ function renderResolverSubTab(container, state) {
     });
   });
 
-  // Setup input bindings
   container.querySelector('#res-attacker')?.addEventListener('change', (e) => {
     updateRes({ attackerId: e.target.value, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
   });
@@ -884,7 +883,6 @@ function renderResolverSubTab(container, state) {
   container.querySelector('#res-reach')?.addEventListener('change', (e) => updateRes({ reachDiff: Number(e.target.value) || 0 }));
   container.querySelector('#res-called-shot')?.addEventListener('change', (e) => updateRes({ calledShot: e.target.checked }));
 
-  // Step 1: Roll Attack
   container.querySelector('#btn-roll-attack')?.addEventListener('click', async () => {
     const skill = Math.max(1, Number(container.querySelector('#res-skill')?.value) || res.skillRating);
     const pool = Math.min(maxAttackerPool, Math.max(0, Number(container.querySelector('#res-atk-pool')?.value) || 0));
@@ -921,7 +919,6 @@ function renderResolverSubTab(container, state) {
     });
   });
 
-  // Step 2 bindings & Roll Defense
   container.querySelector('#res-def-mode')?.addEventListener('change', (e) => updateRes({ defenderMode: e.target.value, defenseResult: null, soakResult: null }));
   container.querySelector('#res-def-skill')?.addEventListener('change', (e) => updateRes({ defenderSkill: Math.max(1, Number(e.target.value) || 1) }));
   container.querySelector('#res-def-defaulting')?.addEventListener('change', (e) => updateRes({ defenderDefaulting: e.target.checked }));
@@ -962,7 +959,6 @@ function renderResolverSubTab(container, state) {
     });
   });
 
-  // Step 3 bindings & Roll Soak
   container.querySelector('#res-soak-pool')?.addEventListener('change', (e) => updateRes({ soakPoolDice: Math.max(0, Number(e.target.value) || 0) }));
 
   container.querySelector('#btn-roll-soak')?.addEventListener('click', async () => {
@@ -993,22 +989,14 @@ function renderResolverSubTab(container, state) {
     });
   });
 
-  // Apply Final Staged Damage Boxes to Defender Condition Monitor
   container.querySelector('#btn-apply-damage')?.addEventListener('click', async () => {
     if (res.damageApplied || soakCalc.boxesToApply <= 0) return;
     const track = soakCalc.finalDamageType === 'stun' ? 'stun' : 'physical';
 
-    await patchEntity(defender.id, (curr) => {
-      const currentBoxes = Number(curr.condition?.[track]) || 0;
-      const nextBoxes = Math.min(10, currentBoxes + soakCalc.boxesToApply);
-      return {
-        ...curr,
-        condition: {
-          ...(curr.condition || { physical: 0, stun: 0 }),
-          [track]: nextBoxes
-        }
-      };
-    });
+    await patchEntity(defender.id, (curr) => ({
+      ...curr,
+      condition: applyConditionDamage(curr.condition, track, soakCalc.boxesToApply)
+    }));
 
     updateRes({ damageApplied: true });
   });
@@ -1039,6 +1027,7 @@ function renderModifiersSubTab(container, state) {
   const enhancements = Array.isArray(selectedEntity?.enhancements) ? selectedEntity.enhancements : [];
   const physBoxes = Number(selectedEntity?.condition?.physical) || 0;
   const stunBoxes = Number(selectedEntity?.condition?.stun) || 0;
+  const physOverflow = Number(selectedEntity?.condition?.physicalOverflow) || 0;
 
   const initModDisplay = initPen
     ? initPen.incapacitated
@@ -1142,7 +1131,7 @@ function renderModifiersSubTab(container, state) {
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
             <strong style="font-size: 11px; color: var(--accent-primary);">CONDITION MONITOR</strong>
             <span class="badge" style="color: ${mods.woundTn > 0 || mods.incapacitated ? 'var(--accent-secondary)' : 'var(--text-muted)'};">
-              ${mods.incapacitated ? 'INCAPACITATED' : `TN: +${mods.woundTn} | INIT: -${mods.woundTn}`}
+              ${mods.incapacitated ? `INCAPACITATED${physOverflow > 0 ? ` (OVERFLOW: ${physOverflow}/${selectedEntity.attributes?.body || 4})` : ''}` : `TN: +${mods.woundTn} | INIT: -${mods.woundTn}`}
             </span>
           </div>
           <div class="cm-track-row">
@@ -1333,8 +1322,9 @@ function renderModifiersSubTab(container, state) {
       await patchEntity(selectedEntity.id, (curr) => ({
         ...curr,
         condition: {
-          ...(curr.condition || { physical: 0, stun: 0 }),
-          [track]: nextVal
+          ...(curr.condition || { physical: 0, stun: 0, physicalOverflow: 0 }),
+          [track]: nextVal,
+          ...(track === 'physical' && nextVal < 10 ? { physicalOverflow: 0 } : {})
         }
       }));
     });

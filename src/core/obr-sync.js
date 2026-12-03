@@ -6,6 +6,7 @@ import {
   ENTITY_TYPES,
   ITEM_METADATA_KEY,
   ROLL_ENGINES,
+  ROLL_LOG_METADATA_KEY,
   SCENE_METADATA_KEY
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getState, setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
@@ -34,14 +35,24 @@ import {
 const MAX_LOG_ENTRIES = 50;
 let attachmentTimer = null;
 
+function isGM(state = getState()) {
+  return state.playerRole === 'GM';
+}
+
+export function canControlEntity(state, entity) {
+  if (!entity) return false;
+  if (state.playerRole === 'GM') return true;
+  return Boolean(entity.ownerId && entity.ownerId === state.playerId);
+}
+
 function scheduleAttachmentSync() {
   const state = getState();
-  if (state.playerRole !== 'GM' || !state.sceneReady) return;
+  if (!isGM(state) || !state.sceneReady) return;
 
   if (attachmentTimer) clearTimeout(attachmentTimer);
   attachmentTimer = setTimeout(async () => {
     const latest = getState();
-    if (latest.playerRole !== 'GM' || !latest.sceneReady) return;
+    if (!isGM(latest) || !latest.sceneReady) return;
     const encounter = getEncounterState(latest);
     const entities = getAllSceneEntities(latest);
     await syncTokenAttachments(entities, latest.items, encounter.displayConfig);
@@ -50,6 +61,13 @@ function scheduleAttachmentSync() {
 
 export function getEncounterState(state = getState()) {
   const raw = state.sceneMetadata?.[SCENE_METADATA_KEY] || {};
+  const separateLog = state.sceneMetadata?.[ROLL_LOG_METADATA_KEY];
+  const rollLog = Array.isArray(separateLog)
+    ? separateLog
+    : Array.isArray(raw.rollLog)
+      ? raw.rollLog
+      : [];
+
   return {
     turn: Number(raw.turn) || 1,
     pass: Number(raw.pass) || 1,
@@ -67,7 +85,19 @@ export function getEncounterState(state = getState()) {
       ...(raw.displayConfig || {})
     },
     entities: Array.isArray(raw.entities) ? raw.entities : [],
-    rollLog: Array.isArray(raw.rollLog) ? raw.rollLog : []
+    rollLog
+  };
+}
+
+function serializeEncounterPayload(encounter) {
+  return {
+    turn: encounter.turn,
+    pass: encounter.pass,
+    activeCombatantId: encounter.activeCombatantId,
+    environment: encounter.environment,
+    matrixHost: encounter.matrixHost,
+    displayConfig: encounter.displayConfig,
+    entities: encounter.entities
   };
 }
 
@@ -76,69 +106,73 @@ export async function updateMatrixHost(patch) {
   if (!state.sceneReady) return;
 
   const encounter = getEncounterState(state);
+  const safePatch = isGM(state)
+    ? patch
+    : { securityTally: patch.securityTally };
+
+  if (!isGM(state) && typeof safePatch.securityTally !== 'number') return;
+
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       matrixHost: {
         ...encounter.matrixHost,
-        ...patch
+        ...safePatch
       }
-    }
+    })
   });
 }
 
 export async function updateDisplayConfig(patch) {
   const state = getState();
-  if (!state.sceneReady || state.playerRole !== 'GM') return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
-  const nextConfig = {
-    ...encounter.displayConfig,
-    ...patch
-  };
-
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
-      displayConfig: nextConfig
-    }
+      displayConfig: {
+        ...encounter.displayConfig,
+        ...patch
+      }
+    })
   });
 }
 
 export async function forceSyncTokenAttachments() {
   const state = getState();
-  if (!state.sceneReady || state.playerRole !== 'GM') return;
+  if (!state.sceneReady || !isGM(state)) return;
   const encounter = getEncounterState(state);
   const entities = getAllSceneEntities(state);
-  await syncTokenAttachments(entities, state.items, encounter.displayConfig);
+  await syncTokenAttachments(entities, state.items, encounter.displayConfig, true);
 }
 
 export async function updateSceneEnvironment(patch) {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       environment: {
         ...encounter.environment,
         ...patch
       }
-    }
+    })
   });
 }
 
 export async function setActiveCombatant(entityId) {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       activeCombatantId: entityId
-    }
+    })
   });
 }
 
@@ -150,27 +184,32 @@ export async function appendRollLogEntry(entry) {
   const state = getState();
   if (!state.sceneReady) return;
 
-  const encounter = getEncounterState(state);
-  const nextLog = [entry, ...encounter.rollLog].slice(0, MAX_LOG_ENTRIES);
+  const existingLog = getSceneRollLog(state);
+  const nextLog = [entry, ...existingLog].slice(0, MAX_LOG_ENTRIES);
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
-      ...encounter,
-      rollLog: nextLog
-    }
+    [ROLL_LOG_METADATA_KEY]: nextLog
+  });
+}
+
+async function appendRollLogBatch(entries) {
+  const state = getState();
+  if (!state.sceneReady || !entries || entries.length === 0) return;
+
+  const existingLog = getSceneRollLog(state);
+  const nextLog = [...entries.reverse(), ...existingLog].slice(0, MAX_LOG_ENTRIES);
+
+  await OBR.scene.setMetadata({
+    [ROLL_LOG_METADATA_KEY]: nextLog
   });
 }
 
 export async function clearRollLog() {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
-  const encounter = getEncounterState(state);
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
-      ...encounter,
-      rollLog: []
-    }
+    [ROLL_LOG_METADATA_KEY]: []
   });
 }
 
@@ -186,12 +225,14 @@ export async function executeSR3Roll(options = {}) {
   const entry = {
     ...evaluated,
     engine: ROLL_ENGINES.CONSOLE,
-    rollerId: state.playerId,
-    rollerName: state.playerName || 'Unknown',
+    rollerId: options.playerId || state.playerId,
+    rollerName: options.playerName || state.playerName || 'Unknown',
     timestamp: Date.now()
   };
 
-  await appendRollLogEntry(entry);
+  if (!options.suppressLog) {
+    await appendRollLogEntry(entry);
+  }
   return entry;
 }
 
@@ -221,7 +262,7 @@ export function getAllSceneEntities(state = getState()) {
 
 export function getVisibleEntities(state = getState()) {
   const all = getAllSceneEntities(state);
-  if (state.playerRole === 'GM') return all;
+  if (isGM(state)) return all;
   return all.filter((e) => Boolean(e.isVisible) || (e.ownerId && e.ownerId === state.playerId));
 }
 
@@ -243,15 +284,32 @@ export async function saveEntity(entity) {
   const state = getState();
   if (!state.sceneReady) return;
 
-  const derived = computeDerivedStats(entity);
+  const encounter = getEncounterState(state);
+  const existingIndex = encounter.entities.findIndex((e) => e.id === entity.id);
+
+  if (existingIndex < 0 && !isGM(state)) {
+    return;
+  }
+  if (existingIndex >= 0 && !canControlEntity(state, encounter.entities[existingIndex])) {
+    return;
+  }
+
+  const protectedEntity =
+    existingIndex >= 0 && !isGM(state)
+      ? {
+          ...entity,
+          ownerId: encounter.entities[existingIndex].ownerId,
+          isVisible: encounter.entities[existingIndex].isVisible
+        }
+      : entity;
+
+  const derived = computeDerivedStats(protectedEntity);
   const normalizedEntity = {
-    ...entity,
+    ...protectedEntity,
     derived,
     pools: derived.pools
   };
 
-  const encounter = getEncounterState(state);
-  const existingIndex = encounter.entities.findIndex((e) => e.id === normalizedEntity.id);
   const nextEntities = [...encounter.entities];
 
   if (existingIndex >= 0) {
@@ -261,10 +319,10 @@ export async function saveEntity(entity) {
   }
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       entities: nextEntities
-    }
+    })
   });
 
   if (normalizedEntity.tokenId) {
@@ -281,12 +339,22 @@ export async function patchEntity(entityId, patchOrFn) {
   if (idx < 0) return;
 
   const current = encounter.entities[idx];
+  if (!canControlEntity(state, current)) return;
+
   const rawUpdated =
     typeof patchOrFn === 'function' ? patchOrFn(current) : { ...current, ...patchOrFn };
 
-  const derived = computeDerivedStats(rawUpdated);
+  const protectedUpdated = !isGM(state)
+    ? {
+        ...rawUpdated,
+        ownerId: current.ownerId,
+        isVisible: current.isVisible
+      }
+    : rawUpdated;
+
+  const derived = computeDerivedStats(protectedUpdated);
   const updated = {
-    ...rawUpdated,
+    ...protectedUpdated,
     derived,
     pools: derived.pools
   };
@@ -295,10 +363,10 @@ export async function patchEntity(entityId, patchOrFn) {
   nextEntities[idx] = updated;
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       entities: nextEntities
-    }
+    })
   });
 
   if (updated.tokenId) {
@@ -328,7 +396,7 @@ export async function adjustCombatantPool(entityId, poolKey, delta) {
 
 export async function importEntitiesBatch(newEntities, replaceExisting = false) {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
   const merged = replaceExisting ? [...newEntities] : [...encounter.entities];
@@ -345,10 +413,10 @@ export async function importEntitiesBatch(newEntities, replaceExisting = false) 
   }
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       entities: merged
-    }
+    })
   });
 
   await syncTokensFromEntities(newEntities);
@@ -356,19 +424,19 @@ export async function importEntitiesBatch(newEntities, replaceExisting = false) 
 
 export async function deleteEntity(entityId) {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
   const target = encounter.entities.find((e) => e.id === entityId);
   const nextEntities = encounter.entities.filter((e) => e.id !== entityId);
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       activeCombatantId:
         encounter.activeCombatantId === entityId ? '' : encounter.activeCombatantId,
       entities: nextEntities
-    }
+    })
   });
 
   if (target?.tokenId) {
@@ -380,17 +448,32 @@ export async function deleteEntity(entityId) {
   }
 }
 
+/**
+ * Rolls Initiative for active entities:
+ * - GM-controlled entities (!entity.ownerId) always roll instantaneously via Text Console RNG.
+ * - Player-owned entities (Boolean(entity.ownerId)) roll in parallel via Dice+ (when enabled)
+ *   with rollTarget: 'self' and playerId: entity.ownerId so each player sees only their own 3D dice.
+ */
 export async function rollInitiativeForEntities(targetIds = null) {
   const state = getState();
   if (!state.sceneReady) return;
+  if (!targetIds && !isGM(state)) return;
 
   const initialEncounter = getEncounterState(state);
-  const targets = initialEncounter.entities.filter((e) =>
-    targetIds ? targetIds.includes(e.id) : Boolean(e.inInitiative)
-  );
+  const targets = initialEncounter.entities.filter((e) => {
+    if (targetIds) {
+      return targetIds.includes(e.id) && canControlEntity(state, e);
+    }
+    return Boolean(e.inInitiative);
+  });
   if (targets.length === 0) return;
 
+  const playersById = new Map(state.players.map((p) => [p.id, p]));
+  const useDicePlusForPlayers = state.diceEngine === ROLL_ENGINES.DICE_PLUS;
+
   const updatesById = new Map();
+  const logEntries = [];
+  const playerRollTasks = [];
 
   for (const entity of targets) {
     const profile = getInitiativeProfile(entity);
@@ -409,25 +492,78 @@ export async function rollInitiativeForEntities(targetIds = null) {
       continue;
     }
 
-    const evaluated = await executeSR3Roll({
+    const isPlayerOwned = Boolean(entity.ownerId);
+    const ownerPlayer = isPlayerOwned ? playersById.get(entity.ownerId) : null;
+    const ownerPresentInRoom = Boolean(ownerPlayer);
+
+    const rollOpts = {
       diceCount: profile.dice,
       baseTn: profile.base,
       tnModifier: -appliedPenalty,
       testType: 'initiative',
       ruleOfSix: false,
       label: `${entity.name} — Initiative`,
-      rollTarget: state.diceForm?.rollTarget || 'everyone'
-    });
+      suppressLog: true
+    };
 
-    updatesById.set(entity.id, {
-      ...entity,
-      inInitiative: true,
-      initiativeRoll: evaluated.sumTotal,
-      initiativeScore: Math.max(0, evaluated.successes),
-      rolledPenalty: appliedPenalty,
-      recoil: 0,
-      actions: createEmptyActionEconomy()
-    });
+    if (isPlayerOwned && useDicePlusForPlayers && ownerPresentInRoom) {
+      playerRollTasks.push(
+        (async () => {
+          let evaluated;
+          try {
+            evaluated = await requestDicePlusRoll({
+              ...rollOpts,
+              rollTarget: 'self',
+              playerId: entity.ownerId,
+              playerName: ownerPlayer.name || entity.name,
+              timeoutMs: 10000
+            });
+          } catch {
+            // Fallback to instant console RNG if player's Dice+ client doesn't respond
+            evaluated = await executeSR3Roll({
+              ...rollOpts,
+              engine: ROLL_ENGINES.CONSOLE,
+              playerId: entity.ownerId,
+              playerName: ownerPlayer.name || entity.name
+            });
+          }
+
+          logEntries.push(evaluated);
+          updatesById.set(entity.id, {
+            ...entity,
+            inInitiative: true,
+            initiativeRoll: evaluated.sumTotal,
+            initiativeScore: Math.max(0, evaluated.successes),
+            rolledPenalty: appliedPenalty,
+            recoil: 0,
+            actions: createEmptyActionEconomy()
+          });
+        })()
+      );
+    } else {
+      // GM-controlled entities (or offline owners / console mode) resolve instantaneously
+      const evaluated = await executeSR3Roll({
+        ...rollOpts,
+        engine: ROLL_ENGINES.CONSOLE,
+        playerId: entity.ownerId || state.playerId,
+        playerName: ownerPlayer?.name || state.playerName || 'GM'
+      });
+
+      logEntries.push(evaluated);
+      updatesById.set(entity.id, {
+        ...entity,
+        inInitiative: true,
+        initiativeRoll: evaluated.sumTotal,
+        initiativeScore: Math.max(0, evaluated.successes),
+        rolledPenalty: appliedPenalty,
+        recoil: 0,
+        actions: createEmptyActionEconomy()
+      });
+    }
+  }
+
+  if (playerRollTasks.length > 0) {
+    await Promise.all(playerRollTasks);
   }
 
   const latestEncounter = getEncounterState(getState());
@@ -437,7 +573,7 @@ export async function rollInitiativeForEntities(targetIds = null) {
   const firstActive = sorted.find((c) => c._eff.canActInPass);
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...latestEncounter,
       pass: nextPass,
       activeCombatantId: targetIds
@@ -446,15 +582,19 @@ export async function rollInitiativeForEntities(targetIds = null) {
           ? firstActive.id
           : '',
       entities: nextEntities
-    }
+    })
   });
+
+  if (logEntries.length > 0) {
+    await appendRollLogBatch(logEntries);
+  }
 
   await syncTokensFromEntities(Array.from(updatesById.values()));
 }
 
 export async function advanceCombatPhase() {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
   const ordered = buildInitiativeOrder(encounter.entities, encounter.pass);
@@ -474,11 +614,11 @@ export async function advanceCombatPhase() {
 
   if (currentIdx >= 0 && currentIdx + 1 < eligible.length) {
     await OBR.scene.setMetadata({
-      [SCENE_METADATA_KEY]: {
+      [SCENE_METADATA_KEY]: serializeEncounterPayload({
         ...encounter,
         activeCombatantId: eligible[currentIdx + 1].id,
         entities: entitiesAfterPhase
-      }
+      })
     });
     if (endingCombatantId) {
       await syncTokensFromEntities(entitiesAfterPhase.filter((e) => e.id === endingCombatantId));
@@ -498,12 +638,12 @@ export async function advanceCombatPhase() {
     }));
 
     await OBR.scene.setMetadata({
-      [SCENE_METADATA_KEY]: {
+      [SCENE_METADATA_KEY]: serializeEncounterPayload({
         ...encounter,
         pass: nextPass,
         activeCombatantId: nextPassEligible[0].id,
         entities: resetEntities
-      }
+      })
     });
     await syncTokensFromEntities(resetEntities);
     return;
@@ -514,7 +654,7 @@ export async function advanceCombatPhase() {
 
 export async function startNextCombatTurn() {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
   const refreshedEntities = encounter.entities.map((entity) => {
@@ -530,13 +670,13 @@ export async function startNextCombatTurn() {
   });
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       turn: encounter.turn + 1,
       pass: 1,
       activeCombatantId: '',
       entities: refreshedEntities
-    }
+    })
   });
 
   await syncTokensFromEntities(refreshedEntities);
@@ -544,7 +684,7 @@ export async function startNextCombatTurn() {
 
 export async function resetCombatEncounter() {
   const state = getState();
-  if (!state.sceneReady) return;
+  if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
   const resetEntities = encounter.entities.map((entity) => {
@@ -560,13 +700,13 @@ export async function resetCombatEncounter() {
   });
 
   await OBR.scene.setMetadata({
-    [SCENE_METADATA_KEY]: {
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
       ...encounter,
       turn: 1,
       pass: 1,
       activeCombatantId: '',
       entities: resetEntities
-    }
+    })
   });
 
   await syncTokensFromEntities(resetEntities);
@@ -580,6 +720,7 @@ function registerContextMenus() {
         icon: 'https://sr3-owlbear-deck.onrender.com/icon.svg',
         label: 'Add to SR3 Roster',
         filter: {
+          roles: ['GM'],
           every: [
             { key: 'layer', value: 'CHARACTER' },
             { key: ['metadata', ITEM_METADATA_KEY], value: undefined },
@@ -590,7 +731,7 @@ function registerContextMenus() {
     ],
     async onClick(context) {
       const state = getState();
-      if (!state.sceneReady) return;
+      if (!state.sceneReady || !isGM(state)) return;
 
       const encounter = getEncounterState(state);
       const existingTokenIds = new Set(encounter.entities.map((e) => e.tokenId).filter(Boolean));
@@ -621,6 +762,7 @@ function registerContextMenus() {
         icon: 'https://sr3-owlbear-deck.onrender.com/icon.svg',
         label: 'Add to SR3 Initiative',
         filter: {
+          roles: ['GM'],
           every: [
             { key: 'layer', value: 'CHARACTER' },
             { key: ['metadata', ITEM_METADATA_KEY], value: undefined, operator: '!=' },
@@ -632,6 +774,7 @@ function registerContextMenus() {
         icon: 'https://sr3-owlbear-deck.onrender.com/icon.svg',
         label: 'Remove from SR3 Initiative',
         filter: {
+          roles: ['GM'],
           every: [
             { key: 'layer', value: 'CHARACTER' },
             { key: ['metadata', ITEM_METADATA_KEY, 'inInitiative'], value: true }
@@ -641,7 +784,7 @@ function registerContextMenus() {
     ],
     async onClick(context) {
       const state = getState();
-      if (!state.sceneReady) return;
+      if (!state.sceneReady || !isGM(state)) return;
 
       const encounter = getEncounterState(state);
       const targetTokenIds = new Set(context.items.map((i) => i.id));
@@ -665,10 +808,10 @@ function registerContextMenus() {
       });
 
       await OBR.scene.setMetadata({
-        [SCENE_METADATA_KEY]: {
+        [SCENE_METADATA_KEY]: serializeEncounterPayload({
           ...encounter,
           entities: nextEntities
-        }
+        })
       });
 
       await syncTokensFromEntities(updatedList);

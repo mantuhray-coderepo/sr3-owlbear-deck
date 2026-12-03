@@ -15,6 +15,7 @@ import {
   rollInitiativeForEntities,
   updateMatrixHost
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
+import { applyConditionDamage } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import {
   calculateCybercombatOutcome,
   calculateSecurityTallyGain,
@@ -222,7 +223,6 @@ function renderOperationsSubTab(container, state, decker, host) {
     </div>
   `;
 
-  // Host controls
   container.querySelector('#host-name')?.addEventListener('change', async (e) => updateMatrixHost({ name: e.target.value }));
   container.querySelector('#host-sec-code')?.addEventListener('change', async (e) => updateMatrixHost({ securityCode: e.target.value }));
   container.querySelector('#host-sec-rating')?.addEventListener('change', async (e) => updateMatrixHost({ securityRating: Math.max(1, Number(e.target.value) || 1) }));
@@ -238,7 +238,6 @@ function renderOperationsSubTab(container, state, decker, host) {
   container.querySelector('#btn-tally-plus')?.addEventListener('click', async () => updateMatrixHost({ securityTally: tallyVal + 1 }));
   container.querySelector('#btn-tally-reset')?.addEventListener('click', async () => updateMatrixHost({ securityTally: 0, alertState: 'none' }));
 
-  // Persona condition boxes & Matrix Initiative
   container.querySelectorAll('[data-persona-box]').forEach((box) => {
     box.addEventListener('click', async () => {
       const clicked = Number(box.dataset.personaBox);
@@ -257,7 +256,6 @@ function renderOperationsSubTab(container, state, decker, host) {
     await rollInitiativeForEntities([decker.id]);
   });
 
-  // Operation form bindings
   container.querySelector('#btn-reset-mat-op')?.addEventListener('click', () => {
     updateForm({ deckerResult: null, hostResult: null, tallyAdded: 0 });
   });
@@ -604,10 +602,7 @@ function renderCybercombatSubTab(container, state, activeEntity, matrixEntities)
 
     await patchEntity(defender.id, (curr) => ({
       ...curr,
-      condition: {
-        ...(curr.condition || { physical: 0, stun: 0, persona: 0 }),
-        [track]: Math.min(10, (Number(curr.condition?.[track]) || 0) + outcome.boxesToApply)
-      }
+      condition: applyConditionDamage(curr.condition, track, outcome.boxesToApply)
     }));
 
     updateForm({ damageApplied: true });

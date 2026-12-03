@@ -5,7 +5,10 @@ import {
   executeSR3Roll,
   getSceneRollLog
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
-import { checkDicePlusReady } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/dice-plus.js';
+import {
+  cancelPendingDicePlusRolls,
+  checkDicePlusReady
+} from 'https://sr3-owlbear-deck.onrender.com/src/integrations/dice-plus.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -151,23 +154,30 @@ export function renderDiceTab(container, state) {
         }
       </div>
 
-      <button
-        type="button"
-        class="btn btn-primary"
-        id="btn-execute-roll"
-        style="width: 100%; padding: 9px; font-size: 13px; letter-spacing: 0.04em;"
-        ${state.dicePending || !state.sceneReady ? 'disabled' : ''}
-      >
+      <div style="display: flex; gap: 6px;">
+        <button
+          type="button"
+          class="btn btn-primary"
+          id="btn-execute-roll"
+          style="flex: 1; padding: 9px; font-size: 13px; letter-spacing: 0.04em;"
+          ${state.dicePending || !state.sceneReady ? 'disabled' : ''}
+        >
+          ${
+            state.dicePending
+              ? 'WAITING FOR DICE+ 3D RESULT...'
+              : form.testType === 'initiative'
+                ? `ROLL ${form.diceCount}D6 + ${Number(form.baseTn) + Number(form.tnModifier)} INITIATIVE`
+                : form.testType === 'open'
+                  ? `ROLL ${form.diceCount}D6 OPEN TEST (MOD ${form.tnModifier >= 0 ? `+${form.tnModifier}` : form.tnModifier})`
+                  : `ROLL ${form.diceCount}D6 vs TN ${effectiveTn}`
+          }
+        </button>
         ${
           state.dicePending
-            ? 'WAITING FOR DICE+ 3D RESULT...'
-            : form.testType === 'initiative'
-              ? `ROLL ${form.diceCount}D6 + ${Number(form.baseTn) + Number(form.tnModifier)} INITIATIVE`
-              : form.testType === 'open'
-                ? `ROLL ${form.diceCount}D6 OPEN TEST (MOD ${form.tnModifier >= 0 ? `+${form.tnModifier}` : form.tnModifier})`
-                : `ROLL ${form.diceCount}D6 vs TN ${effectiveTn}`
+            ? `<button type="button" class="btn btn-danger" id="btn-cancel-diceplus" title="Cancel pending Dice+ roll and unlock">Cancel</button>`
+            : ''
         }
-      </button>
+      </div>
       <p id="dice-error-msg" style="color: var(--accent-secondary); font-size: 11px; margin-top: 6px;"></p>
     </div>
 
@@ -248,7 +258,6 @@ export function renderDiceTab(container, state) {
     </div>
   `;
 
-  // Engine toggle
   container.querySelectorAll('[data-engine]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const nextEngine = btn.dataset.engine;
@@ -269,7 +278,10 @@ export function renderDiceTab(container, state) {
     }
   });
 
-  // Form bindings
+  container.querySelector('#btn-cancel-diceplus')?.addEventListener('click', () => {
+    cancelPendingDicePlusRolls();
+  });
+
   const updateForm = (patch) => {
     setState({ diceForm: { ...state.diceForm, ...patch } });
   };
@@ -324,12 +336,10 @@ export function renderDiceTab(container, state) {
     updateForm({ rollTarget: e.target.value });
   });
 
-  // Execute roll
   container.querySelector('#btn-execute-roll')?.addEventListener('click', async () => {
     const errEl = container.querySelector('#dice-error-msg');
     if (errEl) errEl.textContent = '';
 
-    // Capture latest input field values in case user didn't blur before clicking Roll
     const latestOptions = {
       label: container.querySelector('#dice-label')?.value || form.label,
       testType: container.querySelector('#dice-test-type')?.value || form.testType,
@@ -352,7 +362,6 @@ export function renderDiceTab(container, state) {
     }
   });
 
-  // Clear log
   container.querySelector('#btn-clear-log')?.addEventListener('click', async () => {
     await clearRollLog();
   });

@@ -1,5 +1,13 @@
 import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
+}
+
 const GM_SECTIONS = [
   {
     id: 'formulas',
@@ -96,18 +104,6 @@ let openSectionIds = new Set(['formulas', 'combat']);
 let searchQuery = '';
 
 export function renderGmScreenTab(container, state) {
-  if (state.playerRole !== 'GM') {
-    container.innerHTML = `
-      <div class="status-card">
-        <p><strong>GM Access Only</strong></p>
-        <p style="color: var(--text-muted); margin-top: 6px;">
-          The GM Screen reference charts are restricted to the Game Master.
-        </p>
-      </div>
-    `;
-    return;
-  }
-
   const q = searchQuery.trim().toLowerCase();
   const filteredSections = GM_SECTIONS.map((sec) => {
     if (!q) return sec;
@@ -130,7 +126,7 @@ export function renderGmScreenTab(container, state) {
         class="form-control"
         id="gm-screen-search"
         placeholder="Filter rules, TNs, formulas (e.g. Drain, Recoil, Darkness, Pool)..."
-        value="${searchQuery.replace(/"/g, '"')}"
+        value="${escapeHtml(searchQuery)}"
       />
       <button type="button" class="btn btn-sm" id="btn-gm-expand-all">Expand</button>
       <button type="button" class="btn btn-sm" id="btn-gm-collapse-all">Collapse</button>
@@ -138,7 +134,7 @@ export function renderGmScreenTab(container, state) {
 
     ${
       filteredSections.length === 0
-        ? `<div class="status-card" style="color: var(--text-muted); text-align: center;">No reference entries match "${searchQuery}".</div>`
+        ? `<div class="status-card" style="color: var(--text-muted); text-align: center;">No reference entries match "${escapeHtml(searchQuery)}".</div>`
         : filteredSections
             .map((sec) => {
               const isOpen = Boolean(q) || openSectionIds.has(sec.id);
