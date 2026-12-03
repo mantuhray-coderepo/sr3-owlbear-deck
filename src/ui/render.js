@@ -1,4 +1,4 @@
-import { TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import { ITEM_METADATA_KEY, TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getState, setState, subscribe } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import { renderHeader } from 'https://sr3-owlbear-deck.onrender.com/src/ui/header.js';
 import { renderRosterTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-roster.js';
@@ -9,6 +9,20 @@ import { renderAstralTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/ta
 import { renderDisplayTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-display.js';
 import { renderGmScreenTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-gm-screen.js';
 import { renderModals } from 'https://sr3-owlbear-deck.onrender.com/src/ui/modals.js';
+
+let lastItemsRef = null;
+let lastTokenMetaSignature = '';
+let lastModalRef = null;
+
+function computeTokenMetaSignature(items) {
+  const parts = [];
+  for (const item of items) {
+    if (item.metadata?.[ITEM_METADATA_KEY]) {
+      parts.push(`${item.id}:${item.visible !== false ? 1 : 0}:${JSON.stringify(item.metadata[ITEM_METADATA_KEY])}`);
+    }
+  }
+  return parts.join('|');
+}
 
 function renderTabBar(container, state) {
   const tabs = [
@@ -47,6 +61,21 @@ function renderApp(state) {
   const contentEl = document.getElementById('tab-content');
   const modalEl = document.getElementById('modal-root');
 
+  // Check if only canvas item positions/scales changed without touching SR3 entity metadata
+  const itemsChanged = state.items !== lastItemsRef;
+  lastItemsRef = state.items;
+
+  if (itemsChanged) {
+    const nextTokenSig = computeTokenMetaSignature(state.items);
+    const tokenMetaChanged = nextTokenSig !== lastTokenMetaSignature;
+    lastTokenMetaSignature = nextTokenSig;
+
+    // On non-Display tabs, ignore pure canvas token movements so active inputs keep focus
+    if (!tokenMetaChanged && state.activeTab !== TABS.DISPLAY && !state.modal) {
+      return;
+    }
+  }
+
   renderHeader(headerEl, state);
   renderTabBar(tabBarEl, state);
 
@@ -66,7 +95,10 @@ function renderApp(state) {
     renderGmScreenTab(contentEl, state);
   }
 
-  renderModals(modalEl, state);
+  if (state.modal !== lastModalRef) {
+    lastModalRef = state.modal;
+    renderModals(modalEl, state);
+  }
 }
 
 export function initUI() {
