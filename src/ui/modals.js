@@ -1,0 +1,558 @@
+import {
+  ENHANCEMENT_SOURCES,
+  ENHANCEMENT_SOURCE_LABELS,
+  ENTITY_TYPES,
+  ENTITY_TYPE_LABELS
+} from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
+import {
+  getAllSceneEntities,
+  importEntitiesBatch,
+  saveEntity
+} from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
+import {
+  createDefaultEntity,
+  createEnhancement,
+  exportEncounterJSON,
+  parseImportedJSON
+} from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getCharacterTokens(items, currentTokenId) {
+  return items.filter(
+    (item) =>
+      (item.layer === 'CHARACTER' || item.layer === 'MOUNT' || item.id === currentTokenId) &&
+      !item.metadata?.['com.sr3-tactical.deck/attachment']
+  );
+}
+
+function renderEnhancementsEditor(enhancements) {
+  const list = Array.isArray(enhancements) ? enhancements : [];
+  return `
+    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+      <label style="display: block; font-size: 11px; color: var(--accent-primary); font-weight: 700; margin-bottom: 6px;">
+        REFLEX &amp; INITIATIVE ENHANCEMENTS (Cyberware / Bioware / Magic / Adept)
+      </label>
+
+      <div id="modal-enh-list">
+        ${
+          list.length === 0
+            ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">No initiative enhancements added.</p>`
+            : list
+                .map(
+                  (enh, idx) => `
+                <div class="enh-row ${enh.active === false ? 'inactive' : ''}" data-enh-idx="${idx}">
+                  <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <input type="checkbox" class="enh-active-chk" ${enh.active !== false ? 'checked' : ''} />
+                    <span>
+                      <strong>${escapeHtml(enh.name)}</strong>
+                      <span class="badge" style="margin-left: 4px;">${escapeHtml(ENHANCEMENT_SOURCE_LABELS[enh.source] || enh.source)}</span>
+                      <span style="font-family: var(--font-mono); font-size: 11px; color: var(--accent-primary); margin-left: 4px;">
+                        ${enh.reactionMod ? `${enh.reactionMod >= 0 ? `+${enh.reactionMod}` : enh.reactionMod} Rea` : ''}
+                        ${enh.initDiceMod ? `${enh.initDiceMod >= 0 ? `+${enh.initDiceMod}` : enh.initDiceMod}D6` : ''}
+                      </span>
+                    </span>
+                  </label>
+                  <button type="button" class="btn btn-sm btn-danger enh-remove-btn">✕</button>
+                </div>
+              `
+                )
+                .join('')
+        }
+      </div>
+
+      <div class="form-row" style="align-items: end; margin-top: 6px;">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Enhancement Name</label>
+          <input type="text" class="form-control" id="new-enh-name" placeholder="e.g. Wired Reflexes 2" />
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Source</label>
+          <select class="form-control" id="new-enh-source">
+            ${Object.entries(ENHANCEMENT_SOURCE_LABELS)
+              .map(([val, label]) => `<option value="${val}">${label}</option>`)
+              .join('')}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>+Reaction</label>
+          <input type="number" class="form-control" id="new-enh-rea" value="4" />
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>+Init Dice</label>
+          <input type="number" class="form-control" id="new-enh-dice" value="2" />
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-add-enh">+ Add</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderEntityTypeFields(entity) {
+  const t = entity.type;
+
+  if (t === ENTITY_TYPES.VEHICLE) {
+    const v = entity.vehicle || {};
+    return `
+      <div class="form-row">
+        <div class="form-group"><label>Handling</label><input type="number" class="form-control" name="v_handling" value="${v.handling ?? 4}" /></div>
+        <div class="form-group"><label>Speed</label><input type="number" class="form-control" name="v_speed" value="${v.speed ?? 100}" /></div>
+        <div class="form-group"><label>Accel</label><input type="number" class="form-control" name="v_accel" value="${v.accel ?? 10}" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Body</label><input type="number" class="form-control" name="v_body" value="${v.body ?? 3}" /></div>
+        <div class="form-group"><label>Armor</label><input type="number" class="form-control" name="v_armor" value="${v.armor ?? 0}" /></div>
+        <div class="form-group"><label>Signature</label><input type="number" class="form-control" name="v_sig" value="${v.sig ?? 2}" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Autonav</label><input type="number" class="form-control" name="v_autonav" value="${v.autonav ?? 2}" /></div>
+        <div class="form-group"><label>Pilot</label><input type="number" class="form-control" name="v_pilot" value="${v.pilot ?? 0}" /></div>
+        <div class="form-group"><label>Sensor</label><input type="number" class="form-control" name="v_sensor" value="${v.sensor ?? 2}" /></div>
+      </div>
+    `;
+  }
+
+  if (t === ENTITY_TYPES.MATRIX) {
+    const a = entity.attributes || {};
+    const d = entity.deck || {};
+    return `
+      <div class="form-row">
+        <div class="form-group"><label>Intelligence</label><input type="number" class="form-control" name="a_intelligence" value="${a.intelligence ?? 5}" /></div>
+        <div class="form-group"><label>Willpower</label><input type="number" class="form-control" name="a_willpower" value="${a.willpower ?? 5}" /></div>
+        <div class="form-group"><label>MPCP</label><input type="number" class="form-control" name="d_mpcp" value="${d.mpcp ?? 6}" /></div>
+        <div class="form-group"><label>Hardening</label><input type="number" class="form-control" name="d_hardening" value="${d.hardening ?? 2}" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Active Mem</label><input type="number" class="form-control" name="d_activeMem" value="${d.activeMem ?? 200}" /></div>
+        <div class="form-group"><label>Storage Mem</label><input type="number" class="form-control" name="d_storageMem" value="${d.storageMem ?? 500}" /></div>
+        <div class="form-group"><label>I/O Speed</label><input type="number" class="form-control" name="d_ioSpeed" value="${d.ioSpeed ?? 200}" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Response Incr (0-3)</label><input type="number" min="0" max="3" class="form-control" name="d_responseIncrease" value="${d.responseIncrease ?? 1}" /></div>
+        <div class="form-group"><label>Detection Factor</label><input type="number" class="form-control" name="d_detectionFactor" value="${d.detectionFactor ?? 6}" /></div>
+      </div>
+    `;
+  }
+
+  if (t === ENTITY_TYPES.IC) {
+    const ic = entity.ic || {};
+    return `
+      <div class="form-row">
+        <div class="form-group">
+          <label>IC Class</label>
+          <select class="form-control" name="ic_icClass">
+            <option value="White" ${ic.icClass === 'White' ? 'selected' : ''}>White IC</option>
+            <option value="Gray" ${ic.icClass === 'Gray' ? 'selected' : ''}>Gray IC</option>
+            <option value="Black" ${ic.icClass === 'Black' ? 'selected' : ''}>Black IC</option>
+          </select>
+        </div>
+        <div class="form-group"><label>IC Type</label><input type="text" class="form-control" name="ic_icType" value="${escapeHtml(ic.icType ?? 'Probe')}" /></div>
+        <div class="form-group"><label>Rating</label><input type="number" class="form-control" name="ic_rating" value="${ic.rating ?? 4}" /></div>
+      </div>
+    `;
+  }
+
+  const a = entity.attributes || {};
+  const ar = entity.armor || {};
+  const rig = entity.rigging || {};
+
+  return `
+    <div class="form-row">
+      <div class="form-group"><label>Metatype / Form</label><input type="text" class="form-control" name="metatype" value="${escapeHtml(entity.metatype || '')}" /></div>
+      <div class="form-group"><label>Ballistic Armor</label><input type="number" class="form-control" name="ar_ballistic" value="${ar.ballistic ?? 0}" /></div>
+      <div class="form-group"><label>Impact Armor</label><input type="number" class="form-control" name="ar_impact" value="${ar.impact ?? 0}" /></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Body</label><input type="number" class="form-control" name="a_body" value="${a.body ?? 4}" /></div>
+      <div class="form-group"><label>Quickness</label><input type="number" class="form-control" name="a_quickness" value="${a.quickness ?? 4}" /></div>
+      <div class="form-group"><label>Strength</label><input type="number" class="form-control" name="a_strength" value="${a.strength ?? 4}" /></div>
+      <div class="form-group"><label>Charisma</label><input type="number" class="form-control" name="a_charisma" value="${a.charisma ?? 3}" /></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Intelligence</label><input type="number" class="form-control" name="a_intelligence" value="${a.intelligence ?? 4}" /></div>
+      <div class="form-group"><label>Willpower</label><input type="number" class="form-control" name="a_willpower" value="${a.willpower ?? 4}" /></div>
+      <div class="form-group"><label>Essence</label><input type="number" step="0.01" class="form-control" name="a_essence" value="${a.essence ?? 6}" /></div>
+      <div class="form-group"><label>Magic</label><input type="number" class="form-control" name="a_magic" value="${a.magic ?? 0}" /></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Base Init Dice (Default 1)</label><input type="number" min="1" max="5" class="form-control" name="initiativeDice" value="${entity.initiativeDice ?? 1}" /></div>
+      <div class="form-group"><label>VCR Rating (0-3)</label><input type="number" min="0" max="3" class="form-control" name="rig_vcrRating" value="${rig.vcrRating ?? 0}" /></div>
+    </div>
+    ${renderEnhancementsEditor(entity.enhancements)}
+    <div class="form-group" style="margin-top: 8px;"><label>Key Skills</label><input type="text" class="form-control" name="skills" value="${escapeHtml(entity.skills || '')}" /></div>
+    <div class="form-group"><label>Powers / Spells / Gear</label><input type="text" class="form-control" name="powersOrSpells" value="${escapeHtml(entity.powersOrSpells || '')}" /></div>
+  `;
+}
+
+function renderEntityFormModal(container, state, draftEntity) {
+  const isGM = state.playerRole === 'GM';
+  const tokens = getCharacterTokens(state.items, draftEntity.tokenId);
+  const allEntities = getAllSceneEntities(state);
+  const physicalHosts = allEntities.filter(
+    (e) =>
+      e.id !== draftEntity.id &&
+      (e.type === ENTITY_TYPES.PC || e.type === ENTITY_TYPES.NPC) &&
+      e.astralState !== 'projecting'
+  );
+
+  const supportsMeatBodyLink =
+    draftEntity.type === ENTITY_TYPES.MATRIX ||
+    draftEntity.type === ENTITY_TYPES.VEHICLE ||
+    draftEntity.type === ENTITY_TYPES.CRITTER ||
+    draftEntity.astralState === 'projecting';
+
+  container.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h3>${draftEntity._isNew ? 'Create SR3 Entity' : `Edit: ${escapeHtml(draftEntity.name)}`}</h3>
+          <button type="button" class="btn btn-sm" id="btn-close-modal">✕</button>
+        </div>
+
+        <form id="entity-editor-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Name</label>
+              <input type="text" class="form-control" name="name" value="${escapeHtml(draftEntity.name)}" required />
+            </div>
+            <div class="form-group">
+              <label>Entity Type</label>
+              <select class="form-control" name="type" id="entity-type-select" ${!isGM ? 'disabled' : ''}>
+                ${Object.entries(ENTITY_TYPE_LABELS)
+                  .map(
+                    ([val, label]) =>
+                      `<option value="${val}" ${draftEntity.type === val ? 'selected' : ''}>${label}</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+          </div>
+
+          ${
+            isGM
+              ? `
+            <div class="form-row">
+              <div class="form-group">
+                <label>Controlling Player</label>
+                <select class="form-control" name="ownerId">
+                  <option value="">GM Controlled</option>
+                  ${state.players
+                    .map(
+                      (p) =>
+                        `<option value="${escapeHtml(p.id)}" ${draftEntity.ownerId === p.id ? 'selected' : ''}>${escapeHtml(p.name)} (${p.role})</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Linked Owlbear Token</label>
+                <select class="form-control" name="tokenId">
+                  <option value="">-- Unlinked (Sheet Only) --</option>
+                  ${tokens
+                    .map((tok) => {
+                      const label = tok.text?.plainText || tok.name || tok.id;
+                      return `<option value="${escapeHtml(tok.id)}" ${draftEntity.tokenId === tok.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                    })
+                    .join('')}
+                </select>
+              </div>
+            </div>
+          `
+              : ''
+          }
+
+          ${
+            supportsMeatBodyLink
+              ? `
+            <div class="form-group">
+              <label>Linked Physical Body (Meat-Body Link — Shares Wounds &amp; Biofeedback)</label>
+              <select class="form-control" name="linkedHostId">
+                <option value="">-- None (Standalone Entity) --</option>
+                ${physicalHosts
+                  .map(
+                    (h) =>
+                      `<option value="${escapeHtml(h.id)}" ${draftEntity.linkedHostId === h.id ? 'selected' : ''}>${escapeHtml(h.name)} (${ENTITY_TYPE_LABELS[h.type] || h.type})</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+          `
+              : ''
+          }
+
+          ${
+            isGM
+              ? `
+            <div class="form-row">
+              <div class="form-group" style="flex-direction: row; align-items: center; gap: 6px;">
+                <input type="checkbox" id="chk-visible" name="isVisible" ${draftEntity.isVisible ? 'checked' : ''} />
+                <label for="chk-visible" style="margin: 0; color: var(--text-primary);">Visible to Players</label>
+              </div>
+              <div class="form-group" style="flex-direction: row; align-items: center; gap: 6px;">
+                <input type="checkbox" id="chk-init" name="inInitiative" ${draftEntity.inInitiative ? 'checked' : ''} />
+                <label for="chk-init" style="margin: 0; color: var(--text-primary);">Include in Initiative</label>
+              </div>
+            </div>
+          `
+              : ''
+          }
+
+          ${renderEntityTypeFields(draftEntity)}
+
+          <div class="form-group" style="margin-top: 8px;">
+            <label>Notes</label>
+            <textarea class="form-control" name="notes" rows="2">${escapeHtml(draftEntity.notes || '')}</textarea>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn" id="btn-cancel-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Entity</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+
+  const close = () => setState({ modal: null });
+  container.querySelector('#btn-close-modal').addEventListener('click', close);
+  container.querySelector('#btn-cancel-modal').addEventListener('click', close);
+  container.querySelector('#modal-backdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-backdrop') close();
+  });
+
+  const typeSelect = container.querySelector('#entity-type-select');
+  if (typeSelect) {
+    typeSelect.addEventListener('change', (e) => {
+      const fresh = createDefaultEntity(e.target.value);
+      fresh.id = draftEntity.id;
+      fresh._isNew = draftEntity._isNew;
+      fresh.name = container.querySelector('[name="name"]').value || fresh.name;
+      fresh.ownerId = draftEntity.ownerId;
+      fresh.tokenId = draftEntity.tokenId;
+      fresh.linkedHostId = draftEntity.linkedHostId;
+      fresh.isVisible = draftEntity.isVisible;
+      fresh.inInitiative = draftEntity.inInitiative;
+      setState({ modal: { type: 'edit-entity', entity: fresh } });
+    });
+  }
+
+  container.querySelector('#btn-add-enh')?.addEventListener('click', () => {
+    const nameEl = container.querySelector('#new-enh-name');
+    const sourceEl = container.querySelector('#new-enh-source');
+    const reaEl = container.querySelector('#new-enh-rea');
+    const diceEl = container.querySelector('#new-enh-dice');
+
+    const newEnh = createEnhancement({
+      name: nameEl.value.trim() || 'Reflex Enhancement',
+      source: sourceEl.value || ENHANCEMENT_SOURCES.CYBERWARE,
+      reactionMod: Number(reaEl.value) || 0,
+      initDiceMod: Number(diceEl.value) || 0,
+      active: true
+    });
+
+    const nextDraft = {
+      ...draftEntity,
+      enhancements: [...(draftEntity.enhancements || []), newEnh]
+    };
+    setState({ modal: { type: 'edit-entity', entity: nextDraft } });
+  });
+
+  container.querySelectorAll('.enh-active-chk').forEach((chk) => {
+    chk.addEventListener('change', (e) => {
+      const idx = Number(e.target.closest('.enh-row').dataset.enhIdx);
+      const nextEnh = [...(draftEntity.enhancements || [])];
+      if (nextEnh[idx]) {
+        nextEnh[idx] = { ...nextEnh[idx], active: e.target.checked };
+      }
+      draftEntity.enhancements = nextEnh;
+    });
+  });
+
+  container.querySelectorAll('.enh-remove-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      const idx = Number(e.target.closest('.enh-row').dataset.enhIdx);
+      const nextEnh = (draftEntity.enhancements || []).filter((_, i) => i !== idx);
+      setState({
+        modal: {
+          type: 'edit-entity',
+          entity: { ...draftEntity, enhancements: nextEnh }
+        }
+      });
+    });
+  });
+
+  container.querySelector('#entity-editor-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const updated = { ...draftEntity };
+    delete updated._isNew;
+
+    updated.name = String(fd.get('name') || 'Unnamed').trim();
+    updated.notes = String(fd.get('notes') || '');
+
+    if (fd.has('linkedHostId')) {
+      updated.linkedHostId = String(fd.get('linkedHostId') || '');
+    }
+
+    if (isGM) {
+      updated.ownerId = String(fd.get('ownerId') || '');
+      updated.tokenId = String(fd.get('tokenId') || '');
+      updated.isVisible = fd.get('isVisible') === 'on';
+      updated.inInitiative = fd.get('inInitiative') === 'on';
+    }
+
+    if (updated.type === ENTITY_TYPES.VEHICLE) {
+      updated.vehicle = {
+        handling: Number(fd.get('v_handling')) || 0,
+        speed: Number(fd.get('v_speed')) || 0,
+        accel: Number(fd.get('v_accel')) || 0,
+        body: Number(fd.get('v_body')) || 1,
+        armor: Number(fd.get('v_armor')) || 0,
+        sig: Number(fd.get('v_sig')) || 0,
+        autonav: Number(fd.get('v_autonav')) || 0,
+        pilot: Number(fd.get('v_pilot')) || 0,
+        sensor: Number(fd.get('v_sensor')) || 0
+      };
+    } else if (updated.type === ENTITY_TYPES.MATRIX) {
+      updated.attributes = {
+        intelligence: Number(fd.get('a_intelligence')) || 1,
+        willpower: Number(fd.get('a_willpower')) || 1
+      };
+      updated.deck = {
+        mpcp: Number(fd.get('d_mpcp')) || 1,
+        hardening: Number(fd.get('d_hardening')) || 0,
+        activeMem: Number(fd.get('d_activeMem')) || 0,
+        storageMem: Number(fd.get('d_storageMem')) || 0,
+        ioSpeed: Number(fd.get('d_ioSpeed')) || 0,
+        responseIncrease: Number(fd.get('d_responseIncrease')) || 0,
+        detectionFactor: Number(fd.get('d_detectionFactor')) || 0
+      };
+    } else if (updated.type === ENTITY_TYPES.IC) {
+      updated.ic = {
+        icClass: String(fd.get('ic_icClass') || 'White'),
+        icType: String(fd.get('ic_icType') || 'Probe'),
+        rating: Number(fd.get('ic_rating')) || 1
+      };
+    } else {
+      updated.metatype = String(fd.get('metatype') || '');
+      updated.skills = String(fd.get('skills') || '');
+      updated.powersOrSpells = String(fd.get('powersOrSpells') || '');
+      updated.initiativeDice = Math.max(1, Number(fd.get('initiativeDice')) || 1);
+      updated.armor = {
+        ballistic: Number(fd.get('ar_ballistic')) || 0,
+        impact: Number(fd.get('ar_impact')) || 0
+      };
+      updated.rigging = {
+        vcrRating: Number(fd.get('rig_vcrRating')) || 0
+      };
+      updated.attributes = {
+        body: Number(fd.get('a_body')) || 1,
+        quickness: Number(fd.get('a_quickness')) || 1,
+        strength: Number(fd.get('a_strength')) || 1,
+        charisma: Number(fd.get('a_charisma')) || 1,
+        intelligence: Number(fd.get('a_intelligence')) || 1,
+        willpower: Number(fd.get('a_willpower')) || 1,
+        essence: Number(fd.get('a_essence')) || 0,
+        magic: Number(fd.get('a_magic')) || 0,
+        reactionMod: 0
+      };
+    }
+
+    await saveEntity(updated);
+    close();
+  });
+}
+
+function renderImportExportModal(container, state) {
+  const entities = getAllSceneEntities(state);
+  const exportJson = exportEncounterJSON(entities);
+
+  container.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h3>Import / Export SR3 Encounter JSON</h3>
+          <button type="button" class="btn btn-sm" id="btn-close-modal">✕</button>
+        </div>
+
+        <div class="form-group">
+          <label>Upload JSON File or Paste Encounter / Character JSON Below</label>
+          <input type="file" id="json-file-input" accept=".json,application/json" class="form-control" style="margin-bottom: 6px;" />
+          <textarea class="form-control" id="json-text-area" rows="10" style="font-family: var(--font-mono); font-size: 11px;">${escapeHtml(exportJson)}</textarea>
+          <p id="json-error-msg" style="color: var(--accent-secondary); font-size: 11px; margin-top: 4px;"></p>
+        </div>
+
+        <div class="modal-footer" style="justify-content: space-between;">
+          <button type="button" class="btn" id="btn-download-json">Download .json</button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn" id="btn-import-merge">Merge Entities</button>
+            <button type="button" class="btn btn-danger" id="btn-import-replace">Replace Scene Roster</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const close = () => setState({ modal: null });
+  const textArea = container.querySelector('#json-text-area');
+  const errorEl = container.querySelector('#json-error-msg');
+
+  container.querySelector('#btn-close-modal').addEventListener('click', close);
+  container.querySelector('#modal-backdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-backdrop') close();
+  });
+
+  container.querySelector('#json-file-input').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      textArea.value = String(reader.result || '');
+      errorEl.textContent = '';
+    };
+    reader.readAsText(file);
+  });
+
+  container.querySelector('#btn-download-json').addEventListener('click', () => {
+    const blob = new Blob([textArea.value], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sr3-encounter-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  const handleImport = async (replace) => {
+    try {
+      const parsedEntities = parseImportedJSON(textArea.value);
+      await importEntitiesBatch(parsedEntities, replace);
+      close();
+    } catch (err) {
+      errorEl.textContent = `Invalid JSON: ${err.message}`;
+    }
+  };
+
+  container.querySelector('#btn-import-merge').addEventListener('click', () => handleImport(false));
+  container.querySelector('#btn-import-replace').addEventListener('click', () => handleImport(true));
+}
+
+export function renderModals(container, state) {
+  if (!state.modal) {
+    container.innerHTML = '';
+    return;
+  }
+
+  if (state.modal.type === 'edit-entity') {
+    renderEntityFormModal(container, state, state.modal.entity);
+  } else if (state.modal.type === 'import-export') {
+    renderImportExportModal(container, state);
+  }
+}

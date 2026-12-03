@@ -1,0 +1,171 @@
+export const EXTENSION_ID = 'com.sr3-tactical.deck';
+export const SCENE_METADATA_KEY = `${EXTENSION_ID}/encounter`;
+export const ROLL_LOG_METADATA_KEY = `${EXTENSION_ID}/roll-log`;
+export const ITEM_METADATA_KEY = `${EXTENSION_ID}/entity`;
+export const ATTACHMENT_METADATA_KEY = `${EXTENSION_ID}/attachment`;
+export const CONTEXT_MENU_ADD_ROSTER_ID = `${EXTENSION_ID}/add-to-roster`;
+export const CONTEXT_MENU_TOGGLE_INIT_ID = `${EXTENSION_ID}/toggle-initiative`;
+
+export const TABS = {
+  ROSTER: 'roster',
+  COMBAT: 'combat',
+  DICE: 'dice',
+  MATRIX: 'matrix',
+  ASTRAL: 'astral',
+  DISPLAY: 'display',
+  GM_SCREEN: 'gm_screen'
+};
+
+export const COMBAT_SUBTABS = {
+  INITIATIVE: 'initiative',
+  RESOLVER: 'resolver',
+  MODIFIERS: 'modifiers'
+};
+
+export const ASTRAL_SUBTABS = {
+  SORCERY: 'sorcery',
+  CONJURING: 'conjuring',
+  ASTRAL_SPACE: 'astral_space'
+};
+
+export const MATRIX_SUBTABS = {
+  OPERATIONS: 'operations',
+  CYBERCOMBAT: 'cybercombat'
+};
+
+export const ROLL_ENGINES = {
+  CONSOLE: 'console',
+  DICE_PLUS: 'dice_plus'
+};
+
+export const ENTITY_TYPES = {
+  PC: 'pc',
+  NPC: 'npc',
+  CRITTER: 'critter',
+  VEHICLE: 'vehicle',
+  MATRIX: 'matrix',
+  IC: 'ic'
+};
+
+export const ENTITY_TYPE_LABELS = {
+  pc: 'PC',
+  npc: 'NPC',
+  critter: 'Critter / Spirit',
+  vehicle: 'Vehicle / Drone',
+  matrix: 'Matrix Persona',
+  ic: 'IC Construct'
+};
+
+export const ENHANCEMENT_SOURCES = {
+  CYBERWARE: 'cyberware',
+  BIOWARE: 'bioware',
+  MAGIC: 'magic',
+  ADEPT: 'adept',
+  OTHER: 'other'
+};
+
+export const ENHANCEMENT_SOURCE_LABELS = {
+  cyberware: 'Cyberware',
+  bioware: 'Bioware',
+  magic: 'Magic / Spell',
+  adept: 'Adept Power',
+  other: 'Other'
+};
+
+export const VISION_MODES = {
+  NORMAL: 'normal',
+  LOW_LIGHT: 'low_light',
+  THERMOGRAPHIC: 'thermographic'
+};
+
+export const VISION_LABELS = {
+  normal: 'Normal Vision',
+  low_light: 'Low-Light Vision',
+  thermographic: 'Thermographic Vision'
+};
+
+export const MOVEMENT_MODES = {
+  STATIONARY: 'stationary',
+  WALKING: 'walking',
+  RUNNING: 'running'
+};
+
+export const MOVEMENT_LABELS = {
+  stationary: 'Stationary (+0)',
+  walking: 'Walking (+1 Atk)',
+  running: 'Running (+4 Atk / +2 Def)'
+};
+
+export const LIGHTING_LEVELS = [
+  { id: 'normal', label: 'Normal / Daylight (+0)', baseTn: 0 },
+  { id: 'partial', label: 'Partial Light / Glare (+1)', baseTn: 1 },
+  { id: 'minimal', label: 'Minimal Light / Shadows (+2)', baseTn: 2 },
+  { id: 'darkness', label: 'Total Darkness (+8)', baseTn: 8 }
+];
+
+export const WEATHER_LEVELS = [
+  { id: 'clear', label: 'Clear / None (+0)', baseTn: 0, blocksThermo: false },
+  { id: 'light_rain', label: 'Light Rain / Fog / Smoke (+1)', baseTn: 1, blocksThermo: false },
+  { id: 'heavy_rain', label: 'Heavy Rain / Dense Fog (+2)', baseTn: 2, blocksThermo: false },
+  { id: 'thermal_smoke', label: 'Thermal Smoke (+2 / +6 Thermo)', baseTn: 2, blocksThermo: true }
+];
+
+export const RANGE_BANDS = [
+  { id: 'short', label: 'Short (TN 4)', baseTn: 4 },
+  { id: 'medium', label: 'Medium (TN 5)', baseTn: 5 },
+  { id: 'long', label: 'Long (TN 6)', baseTn: 6 },
+  { id: 'extreme', label: 'Extreme (TN 9)', baseTn: 9 }
+];
+
+export const FIRING_MODES = [
+  { id: 'ss', label: 'Single-Shot (SS)' },
+  { id: 'sa', label: 'Semi-Auto (SA)' },
+  { id: 'bf', label: 'Burst-Fire (BF, 3 rds)' },
+  { id: 'fa', label: 'Full-Auto (FA, 4-10 rds)' }
+];
+
+export const SPELL_CATEGORIES = [
+  { id: 'combat', label: 'Combat' },
+  { id: 'detection', label: 'Detection' },
+  { id: 'health', label: 'Health' },
+  { id: 'illusion', label: 'Illusion' },
+  { id: 'manipulation', label: 'Manipulation' }
+];
+
+export const DRAIN_LEVELS = ['None', 'L', 'M', 'S', 'D'];
+
+export const SPIRIT_TYPES = [
+  'Air Elemental',
+  'Earth Elemental',
+  'Fire Elemental',
+  'Water Elemental',
+  'City Spirit',
+  'Field Spirit',
+  'Forest Spirit',
+  'Hearth Spirit',
+  'Lake Spirit',
+  'Mountain Spirit',
+  'River Spirit',
+  'Sky Spirit',
+  'Storm Spirit',
+  'Watcher Spirit'
+];
+
+export const HOST_SECURITY_CODES = ['Blue', 'Green', 'Orange', 'Red'];
+
+export const ALERT_STATES = [
+  { id: 'none', label: 'No Alert (+0 TN)', tnMod: 0 },
+  { id: 'passive', label: 'Passive Alert (+2 TN)', tnMod: 2 },
+  { id: 'active', label: 'Active Alert (+4 TN + IC)', tnMod: 4 }
+];
+
+export const MATRIX_OPERATIONS = [
+  { id: 'logon', label: 'Logon to Host', subsystem: 'access', baseTnMod: 0, stealth: true },
+  { id: 'locate_file', label: 'Locate File / Data', subsystem: 'index', baseTnMod: 0, stealth: true },
+  { id: 'download_file', label: 'Download / Edit File', subsystem: 'files', baseTnMod: 0, stealth: true },
+  { id: 'locate_slave', label: 'Locate Slave / Node', subsystem: 'index', baseTnMod: 0, stealth: true },
+  { id: 'control_slave', label: 'Control Slave Device', subsystem: 'slave', baseTnMod: 0, stealth: true },
+  { id: 'analyze_host', label: 'Analyze Host / IC', subsystem: 'control', baseTnMod: 0, stealth: true },
+  { id: 'crash_program', label: 'Crash Program / IC', subsystem: 'control', baseTnMod: 2, stealth: false },
+  { id: 'graceful_logoff', label: 'Graceful Logoff', subsystem: 'access', baseTnMod: -2, stealth: true }
+];
