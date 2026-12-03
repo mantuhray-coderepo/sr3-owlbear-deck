@@ -1,4 +1,11 @@
 import {
+  ATTACHMENT_METADATA_KEY,
+  ITEM_METADATA_KEY,
+  ROLL_LOG_METADATA_KEY,
+  SCENE_METADATA_KEY
+} from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import {
+  clearRollLog,
   forceSyncTokenAttachments,
   getAllSceneEntities,
   getEncounterState,
@@ -7,10 +14,23 @@ import {
 
 function escapeHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
+}
+
+function getUtf8ByteLength(obj) {
+  try {
+    return new TextEncoder().encode(JSON.stringify(obj ?? {})).length;
+  } catch {
+    return 0;
+  }
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(2)} KB`;
 }
 
 export function renderDisplayTab(container, state) {
@@ -44,7 +64,48 @@ export function renderDisplayTab(container, state) {
   const linkedEntities = entities.filter((e) => Boolean(e.tokenId));
   const itemsById = new Map(state.items.map((i) => [i.id, i]));
 
+  const sceneMetaBytes =
+    getUtf8ByteLength(state.sceneMetadata?.[SCENE_METADATA_KEY]) +
+    getUtf8ByteLength(state.sceneMetadata?.[ROLL_LOG_METADATA_KEY]);
+
+  let itemMetaBytes = 0;
+  let attachmentMetaBytes = 0;
+  for (const item of state.items) {
+    if (item.metadata?.[ITEM_METADATA_KEY]) {
+      itemMetaBytes += getUtf8ByteLength(item.metadata[ITEM_METADATA_KEY]);
+    }
+    if (item.metadata?.[ATTACHMENT_METADATA_KEY]) {
+      attachmentMetaBytes += getUtf8ByteLength(item.metadata[ATTACHMENT_METADATA_KEY]);
+    }
+  }
+  const totalSceneStorageBytes = sceneMetaBytes + itemMetaBytes + attachmentMetaBytes;
+
   container.innerHTML = `
+    <div class="status-card" style="margin-bottom: 10px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">LIVE METADATA USAGE (ROOM: 0 B)</strong>
+        ${
+          encounter.rollLog.length > 0
+            ? `<button type="button" class="btn btn-sm" id="btn-prune-log" title="Clear Roll Log to free scene metadata">Clear Log (${encounter.rollLog.length})</button>`
+            : ''
+        }
+      </div>
+      <div class="mod-summary-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 0;">
+        <div class="stat-box">
+          <div class="stat-label">Scene Meta</div>
+          <div class="stat-val">${formatBytes(sceneMetaBytes)}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Token Meta</div>
+          <div class="stat-val">${formatBytes(itemMetaBytes + attachmentMetaBytes)}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Total Active</div>
+          <div class="stat-val" style="color: var(--accent-green);">${formatBytes(totalSceneStorageBytes)}</div>
+        </div>
+      </div>
+    </div>
+
     <div class="status-card" style="margin-bottom: 10px;">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">TOKEN ATTACHMENT DISPLAY (GM ONLY)</strong>
@@ -56,7 +117,7 @@ export function renderDisplayTab(container, state) {
           <span>
             <strong>Enable Token Status Attachments</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
-              Attaches stacked wound bars &amp; name beneath linked tokens; auto-scales on resize and hides when token is hidden.
+              Attaches stacked wound bars & name beneath linked tokens; auto-scales on resize and hides when token is hidden.
             </span>
           </span>
           <input type="checkbox" id="cfg-show-status" ${cfg.showTokenStatus ? 'checked' : ''} />
@@ -74,7 +135,7 @@ export function renderDisplayTab(container, state) {
 
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; opacity: ${cfg.showTokenStatus ? '1' : '0.5'};">
           <span>
-            <strong>Display Physical (Red) &amp; Stun (Orange) Bars</strong>
+            <strong>Display Physical (Red) & Stun (Orange) Bars</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
               Bars start empty at 0 wounds and fill from left to right as Physical and Stun boxes accumulate.
             </span>
@@ -123,6 +184,10 @@ export function renderDisplayTab(container, state) {
       }
     </div>
   `;
+
+  container.querySelector('#btn-prune-log')?.addEventListener('click', async () => {
+    await clearRollLog();
+  });
 
   container.querySelector('#btn-sync-attachments')?.addEventListener('click', async () => {
     await forceSyncTokenAttachments();
