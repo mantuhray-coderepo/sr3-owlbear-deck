@@ -1,6 +1,7 @@
 export const EXTENSION_ID = 'com.sr3-tactical.deck';
 export const ITEM_METADATA_KEY = `${EXTENSION_ID}/combatant`;
 export const SCENE_METADATA_KEY = `${EXTENSION_ID}/encounter`;
+export const ROLL_LOG_METADATA_KEY = `${EXTENSION_ID}/roll-log`;
 export const ATTACHMENT_METADATA_KEY = `${EXTENSION_ID}/attachment`;
 
 export const CONTEXT_MENU_ADD_ROSTER_ID = `${EXTENSION_ID}/ctx-add-roster`;
