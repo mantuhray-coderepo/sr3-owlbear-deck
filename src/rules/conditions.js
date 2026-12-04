@@ -1,16 +1,12 @@
 export function getWoundModifier(boxes) {
   const n = Number(boxes) || 0;
-  if (n >= 10) return null; // Incapacitated / Down
-  if (n >= 6) return 3;     // Serious (+3 TN / -3 Init)
-  if (n >= 3) return 2;     // Moderate (+2 TN / -2 Init)
-  if (n >= 1) return 1;     // Light (+1 TN / -1 Init)
+  if (n >= 10) return null;
+  if (n >= 6) return 3;
+  if (n >= 3) return 2;
+  if (n >= 1) return 1;
   return 0;
 }
 
-/**
- * Applies SR3 Condition Monitor damage with Stun-to-Physical spillover
- * and Physical Overflow tracking beyond 10 boxes.
- */
 export function applyConditionDamage(currentCondition = {}, track = 'physical', boxes = 0) {
   let physical = Math.max(0, Number(currentCondition.physical) || 0);
   let stun = Math.max(0, Number(currentCondition.stun) || 0);
@@ -41,7 +37,6 @@ export function applyConditionDamage(currentCondition = {}, track = 'physical', 
     return { physical, stun, persona, physicalOverflow };
   }
 
-  // Physical track
   const totalPhys = physical + amount;
   if (totalPhys <= 10) {
     physical = totalPhys;

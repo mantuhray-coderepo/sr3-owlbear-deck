@@ -16,6 +16,7 @@ import {
   createEmptyActionEconomy,
   getInitiativeProfile
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
+import { applyConditionDamage } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import { getDefaultEnvironment } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { getDefaultMatrixHost } from 'https://sr3-owlbear-deck.onrender.com/src/rules/matrix.js';
 import {
@@ -238,26 +239,7 @@ export async function executeSR3Roll(options = {}) {
 
 export function getAllSceneEntities(state = getState()) {
   const encounter = getEncounterState(state);
-  const sceneEntities = encounter.entities.map((e) => ({ ...e, _source: 'scene' }));
-
-  const tokenMap = new Map();
-  for (const item of state.items) {
-    if (item.metadata && item.metadata[ITEM_METADATA_KEY]) {
-      tokenMap.set(item.id, item.metadata[ITEM_METADATA_KEY]);
-    }
-  }
-
-  return sceneEntities.map((entity) => {
-    if (entity.tokenId && tokenMap.has(entity.tokenId)) {
-      return {
-        ...entity,
-        ...tokenMap.get(entity.tokenId),
-        id: entity.id,
-        tokenId: entity.tokenId
-      };
-    }
-    return entity;
-  });
+  return encounter.entities.map((e) => ({ ...e, _source: 'scene' }));
 }
 
 export function getVisibleEntities(state = getState()) {
@@ -374,6 +356,126 @@ export async function patchEntity(entityId, patchOrFn) {
   }
 }
 
+/**
+ * Applies damage across planar boundaries:
+ * - If target is a Matrix Persona with a linkedHostId, Stun/Physical biofeedback routes to the host's physical body,
+ *   while 'persona' damage stays on the cyberdeck icon.
+ * - If target is an Astral Projection (astralState === 'projecting') with a linkedHostId, Stun/Physical damage
+ *   routes directly to the physical body.
+ */
+export async function applyCrossPlaneDamage(targetId, track, boxes) {
+  const state = getState();
+  if (!state.sceneReady || !boxes || boxes <= 0) return;
+
+  const encounter = getEncounterState(state);
+  const target = encounter.entities.find((e) => e.id === targetId);
+  if (!target) return;
+
+  const host =
+    target.linkedHostId && target.linkedHostId !== target.id
+      ? encounter.entities.find((e) => e.id === target.linkedHostId)
+      : null;
+
+  const shouldRouteToHost =
+    Boolean(host) &&
+    (track === 'physical' || track === 'stun') &&
+    (target.type === ENTITY_TYPES.MATRIX || target.astralState === 'projecting');
+
+  const recipientId = shouldRouteToHost ? host.id : target.id;
+  await patchEntity(recipientId, (curr) => ({
+    ...curr,
+    condition: applyConditionDamage(curr.condition, track, boxes)
+  }));
+}
+
+/**
+ * Spawns a linked Astral Form or Matrix Persona from a physical PC/NPC,
+ * links it via linkedHostId, and optionally takes the meat body out of physical initiative.
+ */
+export async function spawnPlanarManifestation(hostId, mode = 'astral') {
+  const state = getState();
+  if (!state.sceneReady) return null;
+
+  const encounter = getEncounterState(state);
+  const host = encounter.entities.find((e) => e.id === hostId);
+  if (!host || !canControlEntity(state, host)) return null;
+
+  // Return existing linked manifestation if one is already active
+  const existing = encounter.entities.find(
+    (e) =>
+      e.linkedHostId === host.id &&
+      (mode === 'matrix' ? e.type === ENTITY_TYPES.MATRIX : e.astralState === 'projecting')
+  );
+  if (existing) return existing;
+
+  const attr = host.attributes || {};
+  let spawned;
+
+  if (mode === 'matrix') {
+    spawned = createDefaultEntity(ENTITY_TYPES.MATRIX);
+    spawned.name = `${host.name} [Matrix Persona]`;
+    spawned.ownerId = host.ownerId || '';
+    spawned.linkedHostId = host.id;
+    spawned.isVisible = host.isVisible !== false;
+    spawned.inInitiative = true;
+    spawned.attributes = {
+      intelligence: Number(attr.intelligence) || 5,
+      willpower: Number(attr.willpower) || 5
+    };
+    if (host.deck) {
+      spawned.deck = { ...spawned.deck, ...host.deck };
+    }
+  } else {
+    spawned = createDefaultEntity(ENTITY_TYPES.CRITTER);
+    spawned.name = `${host.name} [Astral Form]`;
+    spawned.metatype = 'Astral Projection';
+    spawned.ownerId = host.ownerId || '';
+    spawned.linkedHostId = host.id;
+    spawned.isVisible = host.isVisible !== false;
+    spawned.inInitiative = true;
+    spawned.astralState = 'projecting';
+    spawned.attributes = {
+      body: Number(attr.willpower) || 4,
+      quickness: Number(attr.intelligence) || 4,
+      strength: Number(attr.charisma) || 4,
+      charisma: Number(attr.charisma) || 4,
+      intelligence: Number(attr.intelligence) || 4,
+      willpower: Number(attr.willpower) || 4,
+      essence: Number(attr.essence) || 6,
+      magic: Number(attr.magic) || 6,
+      reactionMod: 0
+    };
+    spawned.skills = host.skills || '';
+    spawned.powersOrSpells = host.powersOrSpells || 'Astral Projection, Dual Nature';
+  }
+
+  const derived = computeDerivedStats(spawned);
+  spawned.derived = derived;
+  spawned.pools = derived.pools;
+
+  const nextEntities = encounter.entities.map((e) =>
+    e.id === host.id
+      ? {
+          ...e,
+          inInitiative: false,
+          initiativeRoll: 0,
+          initiativeScore: 0,
+          actions: createEmptyActionEconomy()
+        }
+      : e
+  );
+  nextEntities.push(spawned);
+
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
+      ...encounter,
+      entities: nextEntities
+    })
+  });
+
+  return spawned;
+}
+
 export async function adjustCombatantPool(entityId, poolKey, delta) {
   await patchEntity(entityId, (curr) => {
     const derived = computeDerivedStats(curr);
@@ -424,11 +526,21 @@ export async function importEntitiesBatch(newEntities, replaceExisting = false) 
 
 export async function deleteEntity(entityId) {
   const state = getState();
-  if (!state.sceneReady || !isGM(state)) return;
+  if (!state.sceneReady) return;
 
   const encounter = getEncounterState(state);
   const target = encounter.entities.find((e) => e.id === entityId);
-  const nextEntities = encounter.entities.filter((e) => e.id !== entityId);
+  if (!target) return;
+
+  // Allow non-GM players to dismiss their own temporary spawned Astral Form / Matrix Persona
+  const isOwnedManifestation =
+    Boolean(target.linkedHostId) && canControlEntity(state, target);
+
+  if (!isGM(state) && !isOwnedManifestation) return;
+
+  const nextEntities = encounter.entities
+    .filter((e) => e.id !== entityId)
+    .map((e) => (e.linkedHostId === entityId ? { ...e, linkedHostId: '' } : e));
 
   await OBR.scene.setMetadata({
     [SCENE_METADATA_KEY]: serializeEncounterPayload({
@@ -448,19 +560,14 @@ export async function deleteEntity(entityId) {
   }
 }
 
-/**
- * Rolls Initiative for active entities:
- * - GM-controlled entities (!entity.ownerId) always roll instantaneously via Text Console RNG.
- * - Player-owned entities (Boolean(entity.ownerId)) roll in parallel via Dice+ (when enabled)
- *   with rollTarget: 'self' and playerId: entity.ownerId so each player sees only their own 3D dice.
- */
 export async function rollInitiativeForEntities(targetIds = null) {
   const state = getState();
   if (!state.sceneReady) return;
   if (!targetIds && !isGM(state)) return;
 
   const initialEncounter = getEncounterState(state);
-  const targets = initialEncounter.entities.filter((e) => {
+  const allEntities = initialEncounter.entities;
+  const targets = allEntities.filter((e) => {
     if (targetIds) {
       return targetIds.includes(e.id) && canControlEntity(state, e);
     }
@@ -476,7 +583,7 @@ export async function rollInitiativeForEntities(targetIds = null) {
   const playerRollTasks = [];
 
   for (const entity of targets) {
-    const profile = getInitiativeProfile(entity);
+    const profile = getInitiativeProfile(entity, allEntities);
     const appliedPenalty = profile.modInfo.incapacitated ? 0 : profile.modInfo.penalty;
 
     if (profile.modInfo.incapacitated) {
@@ -519,7 +626,6 @@ export async function rollInitiativeForEntities(targetIds = null) {
               timeoutMs: 10000
             });
           } catch {
-            // Fallback to instant console RNG if player's Dice+ client doesn't respond
             evaluated = await executeSR3Roll({
               ...rollOpts,
               engine: ROLL_ENGINES.CONSOLE,
@@ -541,7 +647,6 @@ export async function rollInitiativeForEntities(targetIds = null) {
         })()
       );
     } else {
-      // GM-controlled entities (or offline owners / console mode) resolve instantaneously
       const evaluated = await executeSR3Roll({
         ...rollOpts,
         engine: ROLL_ENGINES.CONSOLE,

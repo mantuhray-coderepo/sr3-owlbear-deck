@@ -1,11 +1,10 @@
 export const EXTENSION_ID = 'com.sr3-tactical.deck';
-export const ITEM_METADATA_KEY = `${EXTENSION_ID}/combatant`;
 export const SCENE_METADATA_KEY = `${EXTENSION_ID}/encounter`;
 export const ROLL_LOG_METADATA_KEY = `${EXTENSION_ID}/roll-log`;
+export const ITEM_METADATA_KEY = `${EXTENSION_ID}/entity`;
 export const ATTACHMENT_METADATA_KEY = `${EXTENSION_ID}/attachment`;
-
-export const CONTEXT_MENU_ADD_ROSTER_ID = `${EXTENSION_ID}/ctx-add-roster`;
-export const CONTEXT_MENU_TOGGLE_INIT_ID = `${EXTENSION_ID}/ctx-toggle-init`;
+export const CONTEXT_MENU_ADD_ROSTER_ID = `${EXTENSION_ID}/add-to-roster`;
+export const CONTEXT_MENU_TOGGLE_INIT_ID = `${EXTENSION_ID}/toggle-initiative`;
 
 export const TABS = {
   ROSTER: 'roster',
@@ -34,23 +33,95 @@ export const MATRIX_SUBTABS = {
   CYBERCOMBAT: 'cybercombat'
 };
 
-export const HOST_SECURITY_CODES = ['Blue', 'Green', 'Orange', 'Red'];
+export const ROLL_ENGINES = {
+  CONSOLE: 'console',
+  DICE_PLUS: 'dice_plus'
+};
 
-export const ALERT_STATES = [
-  { id: 'none', label: 'No Alert (+0 TN)', tnMod: 0 },
-  { id: 'passive', label: 'Passive Alert (+2 TN)', tnMod: 2 },
-  { id: 'active', label: 'Active Alert (+4 TN)', tnMod: 4 }
+export const ENTITY_TYPES = {
+  PC: 'pc',
+  NPC: 'npc',
+  CRITTER: 'critter',
+  VEHICLE: 'vehicle',
+  MATRIX: 'matrix',
+  IC: 'ic'
+};
+
+export const ENTITY_TYPE_LABELS = {
+  pc: 'PC',
+  npc: 'NPC',
+  critter: 'Critter / Spirit',
+  vehicle: 'Vehicle / Drone',
+  matrix: 'Matrix Persona',
+  ic: 'IC Construct'
+};
+
+export const ENHANCEMENT_SOURCES = {
+  CYBERWARE: 'cyberware',
+  BIOWARE: 'bioware',
+  MAGIC: 'magic',
+  ADEPT: 'adept',
+  OTHER: 'other'
+};
+
+export const ENHANCEMENT_SOURCE_LABELS = {
+  cyberware: 'Cyberware',
+  bioware: 'Bioware',
+  magic: 'Magic / Spell',
+  adept: 'Adept Power',
+  other: 'Other'
+};
+
+export const VISION_MODES = {
+  NORMAL: 'normal',
+  LOW_LIGHT: 'low_light',
+  THERMOGRAPHIC: 'thermographic'
+};
+
+export const VISION_LABELS = {
+  normal: 'Normal Vision',
+  low_light: 'Low-Light Vision',
+  thermographic: 'Thermographic Vision'
+};
+
+export const MOVEMENT_MODES = {
+  STATIONARY: 'stationary',
+  WALKING: 'walking',
+  RUNNING: 'running'
+};
+
+export const MOVEMENT_LABELS = {
+  stationary: 'Stationary (+0)',
+  walking: 'Walking (+1 Atk)',
+  running: 'Running (+4 Atk / +2 Def)'
+};
+
+export const LIGHTING_LEVELS = [
+  { id: 'normal', label: 'Normal / Daylight (+0)', baseTn: 0 },
+  { id: 'partial', label: 'Partial Light / Glare (+1)', baseTn: 1 },
+  { id: 'minimal', label: 'Minimal Light / Shadows (+2)', baseTn: 2 },
+  { id: 'darkness', label: 'Total Darkness (+8)', baseTn: 8 }
 ];
 
-export const MATRIX_OPERATIONS = [
-  { id: 'access', label: 'Log On / Access Node', subsystem: 'access', tallyWeight: 1 },
-  { id: 'analyze', label: 'Analyze Host / IC / Icon', subsystem: 'access', tallyWeight: 1 },
-  { id: 'locate_file', label: 'Locate Paydata / File', subsystem: 'index', tallyWeight: 1 },
-  { id: 'read_write', label: 'Download / Edit File', subsystem: 'files', tallyWeight: 2 },
-  { id: 'control_device', label: 'Control Slave / Security', subsystem: 'slave', tallyWeight: 2 },
-  { id: 'deceive', label: 'Deceive / Spoof Access', subsystem: 'control', tallyWeight: 1 },
-  { id: 'crash_ic', label: 'Crash IC / Utility', subsystem: 'control', tallyWeight: 2 },
-  { id: 'graceful_logoff', label: 'Graceful Log Off', subsystem: 'access', tallyWeight: 1 }
+export const WEATHER_LEVELS = [
+  { id: 'clear', label: 'Clear / None (+0)', baseTn: 0, blocksThermo: false },
+  { id: 'light_rain', label: 'Light Rain / Fog / Smoke (+1)', baseTn: 1, blocksThermo: false },
+  { id: 'heavy_rain', label: 'Heavy Rain / Dense Fog (+2)', baseTn: 2, blocksThermo: false },
+  { id: 'thermal_smoke', label: 'Thermal Smoke (+2 / +6 Thermo)', baseTn: 2, blocksThermo: true }
+];
+
+export const RANGE_BANDS = [
+  { id: 'short', label: 'Short (TN 4)', baseTn: 4 },
+  { id: 'medium', label: 'Medium (TN 5)', baseTn: 5 },
+  { id: 'long', label: 'Long (TN 6)', baseTn: 6 },
+  { id: 'extreme', label: 'Extreme (TN 9)', baseTn: 9 }
+];
+
+export const FIRING_MODES = [
+  { id: 'ss', label: 'Single-Shot (SS)' },
+  { id: 'sa', label: 'Semi-Auto (SA)' },
+  { id: 'bf', label: 'Burst-Fire (BF, 3 rds)' },
+  { id: 'fa', label: 'Full-Auto (FA, 4-10 rds)' }
 ];
 
 export const SPELL_CATEGORIES = [
@@ -72,102 +143,44 @@ export const SPIRIT_TYPES = [
   'Field Spirit',
   'Forest Spirit',
   'Hearth Spirit',
-  'Lake / River Spirit',
+  'Lake Spirit',
   'Mountain Spirit',
-  'Prairie Spirit',
+  'River Spirit',
   'Sky Spirit',
+  'Storm Spirit',
   'Watcher Spirit'
 ];
 
-export const ENTITY_TYPES = {
-  PC: 'pc',
-  NPC: 'npc',
-  VEHICLE: 'vehicle',
-  CRITTER: 'critter',
-  MATRIX: 'matrix',
-  IC: 'ic'
-};
+export const HOST_SECURITY_CODES = ['Blue', 'Green', 'Orange', 'Red'];
 
-export const ENTITY_TYPE_LABELS = {
-  [ENTITY_TYPES.PC]: 'PC',
-  [ENTITY_TYPES.NPC]: 'NPC',
-  [ENTITY_TYPES.VEHICLE]: 'Vehicle / Drone',
-  [ENTITY_TYPES.CRITTER]: 'Critter / Spirit',
-  [ENTITY_TYPES.MATRIX]: 'Matrix Persona',
-  [ENTITY_TYPES.IC]: 'IC Construct'
-};
-
-export const ENHANCEMENT_SOURCES = {
-  CYBERWARE: 'cyberware',
-  BIOWARE: 'bioware',
-  MAGIC: 'magic',
-  FOCI: 'foci',
-  ADEPT: 'adept',
-  OTHER: 'other'
-};
-
-export const ENHANCEMENT_SOURCE_LABELS = {
-  [ENHANCEMENT_SOURCES.CYBERWARE]: 'Cyberware',
-  [ENHANCEMENT_SOURCES.BIOWARE]: 'Bioware',
-  [ENHANCEMENT_SOURCES.MAGIC]: 'Spell / Magic',
-  [ENHANCEMENT_SOURCES.FOCI]: 'Magic Focus',
-  [ENHANCEMENT_SOURCES.ADEPT]: 'Adept Power',
-  [ENHANCEMENT_SOURCES.OTHER]: 'Other / Gear'
-};
-
-export const VISION_MODES = {
-  NORMAL: 'normal',
-  LOW_LIGHT: 'low_light',
-  THERMOGRAPHIC: 'thermographic'
-};
-
-export const VISION_LABELS = {
-  [VISION_MODES.NORMAL]: 'Normal Vision',
-  [VISION_MODES.LOW_LIGHT]: 'Low-Light Vision',
-  [VISION_MODES.THERMOGRAPHIC]: 'Thermographic Vision'
-};
-
-export const MOVEMENT_MODES = {
-  STATIONARY: 'stationary',
-  WALKING: 'walking',
-  RUNNING: 'running'
-};
-
-export const MOVEMENT_LABELS = {
-  [MOVEMENT_MODES.STATIONARY]: 'Stationary (+0)',
-  [MOVEMENT_MODES.WALKING]: 'Walking (+1 TN)',
-  [MOVEMENT_MODES.RUNNING]: 'Running (+4 TN)'
-};
-
-export const LIGHTING_LEVELS = [
-  { id: 'normal', label: 'Normal / Daylight (+0)', baseTn: 0 },
-  { id: 'partial', label: 'Partial Light / Glare (+1)', baseTn: 1 },
-  { id: 'minimal', label: 'Minimal Light / Shadows (+2)', baseTn: 2 },
-  { id: 'darkness', label: 'Total Darkness (+8)', baseTn: 8 }
+export const ALERT_STATES = [
+  { id: 'none', label: 'No Alert (+0 TN)', tnMod: 0 },
+  { id: 'passive', label: 'Passive Alert (+2 TN)', tnMod: 2 },
+  { id: 'active', label: 'Active Alert (+4 TN + IC)', tnMod: 4 }
 ];
 
-export const WEATHER_LEVELS = [
-  { id: 'clear', label: 'Clear / Normal (+0)', baseTn: 0, blocksThermo: false },
-  { id: 'light_rain', label: 'Light Rain / Fog / Mist (+1)', baseTn: 1, blocksThermo: false },
-  { id: 'heavy_rain', label: 'Heavy Rain / Smoke (+2)', baseTn: 2, blocksThermo: false },
-  { id: 'thermal_smoke', label: 'Dense Fog / Thermal Smoke (+4)', baseTn: 4, blocksThermo: true }
+export const MATRIX_OPERATIONS = [
+  { id: 'logon', label: 'Logon to Host', subsystem: 'access', baseTnMod: 0, stealth: true },
+  { id: 'locate_file', label: 'Locate File / Data', subsystem: 'index', baseTnMod: 0, stealth: true },
+  { id: 'download_file', label: 'Download / Edit File', subsystem: 'files', baseTnMod: 0, stealth: true },
+  { id: 'locate_slave', label: 'Locate Slave / Node', subsystem: 'index', baseTnMod: 0, stealth: true },
+  { id: 'control_slave', label: 'Control Slave Device', subsystem: 'slave', baseTnMod: 0, stealth: true },
+  { id: 'analyze_host', label: 'Analyze Host / IC', subsystem: 'control', baseTnMod: 0, stealth: true },
+  { id: 'crash_program', label: 'Crash Program / IC', subsystem: 'control', baseTnMod: 2, stealth: false },
+  { id: 'graceful_logoff', label: 'Graceful Logoff', subsystem: 'access', baseTnMod: -2, stealth: true }
 ];
 
-export const FIRING_MODES = [
-  { id: 'ss', label: 'Single-Shot (SS) — 1 rd', rounds: 1 },
-  { id: 'sa', label: 'Semi-Auto (SA) — 1 rd', rounds: 1 },
-  { id: 'bf', label: 'Burst-Fire (BF) — 3 rds', rounds: 3 },
-  { id: 'fa', label: 'Full-Auto (FA) — 4–10 rds', rounds: 6 }
+export const AMMO_TYPES = [
+  { id: 'regular', label: 'Regular', powerMod: 0, levelMod: 0, armorMod: 0, forceStun: false },
+  { id: 'apds', label: 'APDS (-2 Armor)', powerMod: 0, levelMod: 0, armorMod: -2, forceStun: false },
+  { id: 'explosive', label: 'Explosive (+1 Power)', powerMod: 1, levelMod: 0, armorMod: 0, forceStun: false },
+  { id: 'flechette', label: 'Flechette (+1 Lvl / +2 Armor)', powerMod: 0, levelMod: 1, armorMod: 2, forceStun: false },
+  { id: 'gel', label: 'Gel (-1 Power, Stun, +2 Armor)', powerMod: -1, levelMod: 0, armorMod: 2, forceStun: true },
+  { id: 'tracer', label: 'Tracer (-1 Recoil on BF/FA)', powerMod: 0, levelMod: 0, armorMod: 0, forceStun: false }
 ];
 
-export const RANGE_BANDS = [
-  { id: 'short', label: 'Short Range (TN 4)', baseTn: 4 },
-  { id: 'medium', label: 'Medium Range (TN 5)', baseTn: 5 },
-  { id: 'long', label: 'Long Range (TN 6)', baseTn: 6 },
-  { id: 'extreme', label: 'Extreme Range (TN 9)', baseTn: 9 }
+export const RELOAD_METHODS = [
+  { id: 'clip', label: 'Clip / Magazine (Simple Action)' },
+  { id: 'cylinder', label: 'Cylinder / Internal (Complex Action)' },
+  { id: 'belt', label: 'Belt-Fed / Drum (Complex Action)' }
 ];
-
-export const ROLL_ENGINES = {
-  CONSOLE: 'console',
-  DICE_PLUS: 'dice_plus'
-};

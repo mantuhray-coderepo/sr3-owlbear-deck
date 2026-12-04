@@ -1,4 +1,4 @@
-import { MOVEMENT_MODES, RANGE_BANDS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
+import { AMMO_TYPES, ENTITY_TYPES, MOVEMENT_MODES, RANGE_BANDS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 
 const DAMAGE_LEVELS = ['None', 'L', 'M', 'S', 'D'];
@@ -34,14 +34,21 @@ export function parseDamageCode(codeStr = '6M') {
   };
 }
 
+export function getAmmoPreset(ammoTypeId = 'regular') {
+  return AMMO_TYPES.find((a) => a.id === ammoTypeId) || AMMO_TYPES[0];
+}
+
 export function getFiringModeAdjustments({
   attackType = 'ranged',
   firingMode = 'sa',
   faRounds = 6,
   recoilComp = 0,
-  baseDamageCode = '9M'
+  baseDamageCode = '9M',
+  ammoType = 'regular',
+  availableAmmo = null
 }) {
   const base = parseDamageCode(baseDamageCode);
+  const ammo = getAmmoPreset(ammoType);
 
   if (attackType === 'melee') {
     return {
@@ -50,27 +57,44 @@ export function getFiringModeAdjustments({
       modifiedPower: base.power,
       modifiedLevelIndex: base.levelIndex,
       modifiedLevel: base.level,
-      modifiedCode: `${base.power}${base.level}`
+      modifiedCode: `${base.power}${base.level}`,
+      ammoArmorMod: 0,
+      forceStun: false,
+      partialBurst: false
     };
   }
 
-  let roundsFired = 1;
-  let powerBonus = 0;
-  let levelBonus = 0;
-
+  let requestedRounds = 1;
   if (firingMode === 'bf') {
-    roundsFired = 3;
-    powerBonus = 3;
-    levelBonus = 1;
+    requestedRounds = 3;
   } else if (firingMode === 'fa') {
-    roundsFired = Math.max(4, Math.min(10, Number(faRounds) || 6));
-    powerBonus = roundsFired;
-    levelBonus = Math.floor(roundsFired / 3);
+    requestedRounds = Math.max(4, Math.min(10, Number(faRounds) || 6));
   }
 
-  const recoilAdded = Math.max(0, roundsFired - (Number(recoilComp) || 0));
-  const modifiedPower = base.power + powerBonus;
-  const rawLevelIdx = base.levelIndex + levelBonus;
+  const hasAmmoCap = typeof availableAmmo === 'number' && Number.isFinite(availableAmmo);
+  const roundsFired = hasAmmoCap ? Math.max(0, Math.min(requestedRounds, availableAmmo)) : requestedRounds;
+  const partialBurst = hasAmmoCap && roundsFired < requestedRounds;
+
+  let powerBonus = ammo.powerMod || 0;
+  let levelBonus = ammo.levelMod || 0;
+
+  if (firingMode === 'bf') {
+    if (roundsFired >= 3) {
+      powerBonus += 3;
+      levelBonus += 1;
+    } else if (roundsFired === 2) {
+      powerBonus += 2;
+    }
+  } else if (firingMode === 'fa') {
+    powerBonus += roundsFired;
+    levelBonus += Math.floor(roundsFired / 3);
+  }
+
+  const tracerBonus = ammo.id === 'tracer' && (firingMode === 'bf' || firingMode === 'fa') && roundsFired >= 2 ? 1 : 0;
+  const recoilAdded = Math.max(0, roundsFired - (Number(recoilComp) || 0) - tracerBonus);
+
+  const modifiedPower = Math.max(1, base.power + powerBonus);
+  const rawLevelIdx = Math.max(1, base.levelIndex + levelBonus);
   const overflowSteps = Math.max(0, rawLevelIdx - 4);
   const finalPower = modifiedPower + overflowSteps;
   const modifiedLevelIndex = Math.min(4, rawLevelIdx);
@@ -82,18 +106,68 @@ export function getFiringModeAdjustments({
     modifiedPower: finalPower,
     modifiedLevelIndex,
     modifiedLevel,
-    modifiedCode: `${finalPower}${modifiedLevel}`
+    modifiedCode: `${finalPower}${modifiedLevel}`,
+    ammoArmorMod: ammo.armorMod || 0,
+    forceStun: Boolean(ammo.forceStun),
+    partialBurst
   };
 }
 
-export function calculateAttackParameters(attacker, defender, resolver, environment) {
-  const attackerMods = getCombatantModifierBreakdown(attacker, environment);
+export function getImmunityToNormalWeapons(defender) {
+  if (!defender) {
+    return { hasImmunity: false, force: 0, rating: 0, autoSuccesses: 0 };
+  }
+  const powers = String(defender.powersOrSpells || '');
+  const hasPowerText = /immunity to normal weapons/i.test(powers);
+  const isMaterializedSpirit =
+    defender.type === ENTITY_TYPES.CRITTER &&
+    defender.astralState !== 'projecting' &&
+    hasPowerText;
+
+  if (!isMaterializedSpirit && !hasPowerText) {
+    return { hasImmunity: false, force: 0, rating: 0, autoSuccesses: 0 };
+  }
+
+  const force = Math.max(1, Number(defender.attributes?.magic) || Number(defender.attributes?.body) || 1);
+  const rating = force * 2;
+  return {
+    hasImmunity: true,
+    force,
+    rating,
+    autoSuccesses: Math.floor(rating / 2)
+  };
+}
+
+export function inferMagicalAttack(attacker, weaponName = '') {
+  const lower = String(weaponName || '').toLowerCase();
+  if (
+    lower.includes('focus') ||
+    lower.includes('magical') ||
+    lower.includes('enchanted') ||
+    lower.includes('killing hands') ||
+    lower.includes('astral')
+  ) {
+    return true;
+  }
+  if (
+    attacker?.type === ENTITY_TYPES.CRITTER &&
+    (Number(attacker?.attributes?.magic) || 0) > 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function calculateAttackParameters(attacker, defender, resolver, environment, allEntities = [], availableAmmo = null) {
+  const attackerMods = getCombatantModifierBreakdown(attacker, environment, allEntities);
   const modeAdj = getFiringModeAdjustments({
     attackType: resolver.attackType,
     firingMode: resolver.firingMode,
     faRounds: resolver.faRounds,
     recoilComp: resolver.recoilComp,
-    baseDamageCode: resolver.damageCode
+    baseDamageCode: resolver.damageCode,
+    ammoType: resolver.ammoType || 'regular',
+    availableAmmo
   });
 
   if (resolver.attackType === 'melee') {
@@ -164,8 +238,8 @@ export function calculateAttackParameters(attacker, defender, resolver, environm
   };
 }
 
-export function calculateDefenseParameters(defender, resolver, environment) {
-  const defMods = getCombatantModifierBreakdown(defender, environment);
+export function calculateDefenseParameters(defender, resolver, environment, allEntities = []) {
+  const defMods = getCombatantModifierBreakdown(defender, environment, allEntities);
 
   if (resolver.attackType === 'melee' && resolver.defenderMode === 'opposed') {
     const baseTn = 4;
@@ -218,27 +292,48 @@ export function calculateDamageAndSoak({
   modifiedLevelIndex = 2,
   baseDamageType = 'physical',
   armorMod = 0,
+  ammoArmorMod = 0,
+  forceStun = false,
   calledShotBypassArmor = false,
+  isMagicalAttack = false,
   netAttackSuccesses = 1,
   soakSuccesses = 0
 }) {
-  const rawArmor =
+  const totalArmorMod = (Number(armorMod) || 0) + (attackType === 'ranged' ? Number(ammoArmorMod) || 0 : 0);
+  const effectiveBaseDamageType = attackType === 'ranged' && forceStun ? 'stun' : baseDamageType;
+
+  const immunity = getImmunityToNormalWeapons(defender);
+  const immunityActive = immunity.hasImmunity && !isMagicalAttack;
+  const effectiveImmunityRating = immunityActive
+    ? Math.max(0, immunity.rating + totalArmorMod)
+    : 0;
+  const autoSoakSuccesses = immunityActive ? Math.floor(effectiveImmunityRating / 2) : 0;
+
+  const immuneToAttack = immunityActive && modifiedPower <= effectiveImmunityRating;
+
+  const standardRawArmor =
     attackType === 'melee'
       ? Number(defender?.armor?.impact) || Number(defender?.vehicle?.armor) || 0
       : Number(defender?.armor?.ballistic) || Number(defender?.vehicle?.armor) || 0;
 
-  const effectiveArmor = calledShotBypassArmor
-    ? 0
-    : Math.max(0, rawArmor + (Number(armorMod) || 0));
+  const rawArmor = immunityActive ? immunity.rating : standardRawArmor;
+
+  const effectiveArmor = immunityActive
+    ? effectiveImmunityRating
+    : calledShotBypassArmor
+      ? 0
+      : Math.max(0, standardRawArmor + totalArmorMod);
 
   const convertedToStun =
-    baseDamageType === 'physical' && effectiveArmor >= modifiedPower;
-  const finalDamageType = convertedToStun ? 'stun' : baseDamageType;
+    !immuneToAttack &&
+    !immunityActive &&
+    effectiveBaseDamageType === 'physical' &&
+    effectiveArmor >= modifiedPower;
+  const finalDamageType = convertedToStun ? 'stun' : effectiveBaseDamageType;
 
   const extraNetSuccesses = Math.max(0, netAttackSuccesses - 1);
   const stageUpSteps = Math.floor(extraNetSuccesses / 2);
 
-  // Track uncapped virtual level index (where > 4 represents Deadly +1 Power overflow steps)
   const virtualLevelIdx = modifiedLevelIndex + stageUpSteps;
   const overflowPowerSteps = Math.max(0, virtualLevelIdx - 4);
   const stagedLevelIdx = Math.min(4, virtualLevelIdx);
@@ -246,17 +341,22 @@ export function calculateDamageAndSoak({
 
   const resistanceTn = Math.max(2, stagedPower - effectiveArmor);
 
-  // Stage down from uncapped virtual level so overflow Power steps reduce before D -> S
-  const stageDownSteps = Math.floor((Number(soakSuccesses) || 0) / 2);
-  const finalVirtualIdx = Math.max(0, virtualLevelIdx - stageDownSteps);
+  const totalSoakSuccesses = (Number(soakSuccesses) || 0) + autoSoakSuccesses;
+  const stageDownSteps = Math.floor(totalSoakSuccesses / 2);
+  const finalVirtualIdx = immuneToAttack ? 0 : Math.max(0, virtualLevelIdx - stageDownSteps);
   const finalLevelIdx = Math.min(4, finalVirtualIdx);
   const finalLevel = DAMAGE_LEVELS[finalLevelIdx];
-  const boxesToApply = DAMAGE_BOXES[finalLevel] || 0;
+  const boxesToApply = immuneToAttack ? 0 : DAMAGE_BOXES[finalLevel] || 0;
 
   const defenderBody =
     Number(defender?.attributes?.body) || Number(defender?.vehicle?.body) || 1;
 
   return {
+    immunityActive,
+    immunityForce: immunity.force,
+    immunityRating: effectiveImmunityRating,
+    autoSoakSuccesses,
+    immuneToAttack,
     rawArmor,
     effectiveArmor,
     convertedToStun,
@@ -265,8 +365,9 @@ export function calculateDamageAndSoak({
     stagedLevel: DAMAGE_LEVELS[stagedLevelIdx],
     resistanceTn,
     defenderBody,
+    totalSoakSuccesses,
     finalLevel,
-    finalLevelLabel: DAMAGE_LABELS[finalLevel] || 'No Damage',
+    finalLevelLabel: immuneToAttack ? 'IMMUNE (Power <= 2×Force)' : DAMAGE_LABELS[finalLevel] || 'No Damage',
     boxesToApply
   };
 }

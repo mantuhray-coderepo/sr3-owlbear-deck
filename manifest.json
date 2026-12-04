@@ -1,14 +1,15 @@
 {
   "name": "SR3 Tactical",
-  "version": "1.2.4",
+  "version": "1.2.0",
   "manifest_version": 1,
-  "description": "Shadowrun 3rd Edition Initiative and Combat Tracker for Owlbear Rodeo",
+  "author": "SR3 Tactical",
+  "description": "Shadowrun 3rd Edition Tactical Tracker",
   "icon": "https://sr3-owlbear-deck.onrender.com/icon.svg",
   "action": {
     "title": "SR3 Tactical",
     "icon": "https://sr3-owlbear-deck.onrender.com/icon.svg",
     "popover": "https://sr3-owlbear-deck.onrender.com/index.html",
-    "height": 740,
-    "width": 520
+    "width": 440,
+    "height": 680
   }
 }

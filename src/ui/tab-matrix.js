@@ -8,14 +8,16 @@ import {
 import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import {
   adjustCombatantPool,
+  applyCrossPlaneDamage,
+  deleteEntity,
   executeSR3Roll,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
   rollInitiativeForEntities,
+  spawnPlanarManifestation,
   updateMatrixHost
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
-import { applyConditionDamage } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import {
   calculateCybercombatOutcome,
   calculateSecurityTallyGain,
@@ -41,12 +43,16 @@ function getMatrixEntities(entities) {
   );
 }
 
-function renderOperationsSubTab(container, state, decker, host) {
+function renderOperationsSubTab(container, state, decker, host, allEntities) {
   const isGM = state.playerRole === 'GM';
   const profile = getMatrixProfile(decker);
   const pools = computeDerivedStats(decker).pools || {};
   const availHackingPool = Number(pools.hacking?.current) || 0;
   const form = state.matrixOpForm;
+
+  const linkedHostBody = decker.linkedHostId
+    ? allEntities.find((e) => e.id === decker.linkedHostId)
+    : null;
 
   const maxPool = Math.min(Number(form.computerSkill) || 0, availHackingPool);
   const clampedPool = Math.min(maxPool, Math.max(0, Number(form.hackingPoolSpend) || 0));
@@ -135,10 +141,32 @@ function renderOperationsSubTab(container, state, decker, host) {
       !profile.isIC
         ? `
       <div class="status-card" style="margin-bottom: 10px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 4px;">
           <strong style="font-size: 11px; color: var(--accent-primary);">PERSONA CONDITION MONITOR (${personaBoxes}/10)</strong>
-          <button type="button" class="btn btn-sm btn-primary" id="btn-roll-matrix-init">Roll Matrix Init (${profile.reaction}+${profile.initDice}D6)</button>
+          <div style="display: flex; gap: 4px;">
+            ${
+              linkedHostBody
+                ? `<button type="button" class="btn btn-sm btn-danger" id="btn-jack-out" title="Jack out, dismiss Persona icon, and return to meatspace body">Jack Out</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-sm btn-primary" id="btn-roll-matrix-init">Roll Matrix Init (${profile.reaction}+${profile.initDice}D6)</button>
+          </div>
         </div>
+        ${
+          linkedHostBody
+            ? `<div style="font-size: 11px; color: #38bdf8; margin-bottom: 6px; padding: 4px 8px; background: rgba(56, 189, 248, 0.08); border-radius: 4px;">
+                Meat-Body Link: <strong>${escapeHtml(linkedHostBody.name)}</strong> (Phys: ${linkedHostBody.condition?.physical || 0}/10, Stun: ${linkedHostBody.condition?.stun || 0}/10 — Gray/Black IC &amp; Dump Shock route to body)
+               </div>`
+            : ''
+        }
+        ${
+          personaBoxes >= 10
+            ? `<div style="margin-bottom: 6px; padding: 6px 8px; background: rgba(255, 42, 109, 0.14); border: 1px solid var(--accent-secondary); border-radius: 4px; display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                <span style="font-size: 11px; color: var(--accent-secondary);"><strong>DUMP SHOCK!</strong> Persona crashed (10/10).</span>
+                <button type="button" class="btn btn-sm btn-danger" id="btn-resolve-dumpshock">Resist Dump Shock (WIL ${Number(linkedHostBody?.attributes?.willpower || decker.attributes?.willpower || 4)}D6 vs TN ${host.securityRating})</button>
+               </div>`
+            : ''
+        }
         <div class="cm-track-row" style="margin-bottom: 0;">
           <span style="font-size: 11px; font-weight: 700; width: 52px; color: #38bdf8;">ICON</span>
           <div class="cm-boxes">
@@ -237,6 +265,38 @@ function renderOperationsSubTab(container, state, decker, host) {
   container.querySelector('#btn-tally-minus')?.addEventListener('click', async () => updateMatrixHost({ securityTally: Math.max(0, tallyVal - 1) }));
   container.querySelector('#btn-tally-plus')?.addEventListener('click', async () => updateMatrixHost({ securityTally: tallyVal + 1 }));
   container.querySelector('#btn-tally-reset')?.addEventListener('click', async () => updateMatrixHost({ securityTally: 0, alertState: 'none' }));
+
+  container.querySelector('#btn-jack-out')?.addEventListener('click', async () => {
+    if (!linkedHostBody) return;
+    await patchEntity(linkedHostBody.id, { inInitiative: true });
+    await deleteEntity(decker.id);
+    setState({ selectedDeckerId: '' });
+  });
+
+  container.querySelector('#btn-resolve-dumpshock')?.addEventListener('click', async () => {
+    const wil = Number(linkedHostBody?.attributes?.willpower || decker.attributes?.willpower || 4);
+    const secRating = Math.max(2, Number(host.securityRating) || 4);
+    const res = await executeSR3Roll({
+      diceCount: wil,
+      baseTn: secRating,
+      tnModifier: 0,
+      testType: 'success',
+      ruleOfSix: true,
+      label: `${linkedHostBody?.name || decker.name} — Dump Shock Resistance (${secRating}S)`,
+      rollTarget: state.diceForm?.rollTarget || 'everyone'
+    });
+    // Serious Stun (6 boxes), staged down by 1 level per 2 successes
+    const stageDown = Math.floor((res.successes || 0) / 2);
+    const boxes = stageDown === 0 ? 6 : stageDown === 1 ? 3 : stageDown === 2 ? 1 : 0;
+    if (boxes > 0) {
+      await applyCrossPlaneDamage(decker.id, 'stun', boxes);
+    }
+    if (linkedHostBody) {
+      await patchEntity(linkedHostBody.id, { inInitiative: true });
+      await deleteEntity(decker.id);
+      setState({ selectedDeckerId: '' });
+    }
+  });
 
   container.querySelectorAll('[data-persona-box]').forEach((box) => {
     box.addEventListener('click', async () => {
@@ -600,11 +660,7 @@ function renderCybercombatSubTab(container, state, activeEntity, matrixEntities)
           ? 'stun'
           : 'persona';
 
-    await patchEntity(defender.id, (curr) => ({
-      ...curr,
-      condition: applyConditionDamage(curr.condition, track, outcome.boxesToApply)
-    }));
-
+    await applyCrossPlaneDamage(defender.id, track, outcome.boxesToApply);
     updateForm({ damageApplied: true });
   });
 }
@@ -630,6 +686,13 @@ export function renderMatrixTab(container, state) {
     : allEntities.filter((e) => Boolean(e.isVisible) || (e.ownerId && e.ownerId === state.playerId));
 
   const matrixEntities = getMatrixEntities(visibleEntities);
+  const potentialDeckers = visibleEntities.filter(
+    (e) =>
+      (e.type === ENTITY_TYPES.PC || e.type === ENTITY_TYPES.NPC) &&
+      !e.linkedHostId &&
+      e.astralState !== 'projecting'
+  );
+
   const activeDecker =
     matrixEntities.find((m) => m.id === state.selectedDeckerId) ||
     matrixEntities.find((m) => m.type === ENTITY_TYPES.MATRIX && m.ownerId === state.playerId) ||
@@ -642,10 +705,35 @@ export function renderMatrixTab(container, state) {
       <div class="status-card">
         <p><strong>No Matrix Personas or IC in Scene</strong></p>
         <p style="color: var(--text-muted); margin-top: 6px;">
-          Add a Matrix Persona (Decker) or IC Construct in the Roster tab to run Host operations and Cybercombat.
+          Add a Matrix Persona in the Roster tab, or spawn a linked Matrix Persona directly from a physical character below:
         </p>
+        ${
+          potentialDeckers.length > 0
+            ? `
+          <div style="display: flex; gap: 6px; margin-top: 10px;">
+            <select class="form-control" id="jack-in-host-select">
+              ${potentialDeckers
+                .map(
+                  (p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`
+                )
+                .join('')}
+            </select>
+            <button type="button" class="btn btn-primary" id="btn-jack-in-spawn">Jack In (Spawn Persona)</button>
+          </div>
+        `
+            : ''
+        }
       </div>
     `;
+
+    container.querySelector('#btn-jack-in-spawn')?.addEventListener('click', async () => {
+      const hostId = container.querySelector('#jack-in-host-select')?.value;
+      if (!hostId) return;
+      const spawned = await spawnPlanarManifestation(hostId, 'matrix');
+      if (spawned) {
+        setState({ selectedDeckerId: spawned.id });
+      }
+    });
     return;
   }
 
@@ -653,8 +741,8 @@ export function renderMatrixTab(container, state) {
   const prof = getMatrixProfile(activeDecker);
 
   container.innerHTML = `
-    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
-      <select class="form-control" id="matrix-decker-select" style="flex: 1;">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
+      <select class="form-control" id="matrix-decker-select" style="flex: 1; min-width: 150px;">
         ${matrixEntities
           .map(
             (m) =>
@@ -662,6 +750,11 @@ export function renderMatrixTab(container, state) {
           )
           .join('')}
       </select>
+      ${
+        potentialDeckers.length > 0
+          ? `<button type="button" class="btn btn-sm" id="btn-jack-in-another" title="Spawn a linked Matrix Persona from a physical runner">+ Jack In</button>`
+          : ''
+      }
       <span class="badge" style="color: #38bdf8;">
         ${
           prof.isIC
@@ -687,6 +780,16 @@ export function renderMatrixTab(container, state) {
     setState({ selectedDeckerId: e.target.value });
   });
 
+  container.querySelector('#btn-jack-in-another')?.addEventListener('click', async () => {
+    const candidate =
+      potentialDeckers.find((p) => p.ownerId === state.playerId) || potentialDeckers[0];
+    if (!candidate) return;
+    const spawned = await spawnPlanarManifestation(candidate.id, 'matrix');
+    if (spawned) {
+      setState({ selectedDeckerId: spawned.id });
+    }
+  });
+
   container.querySelectorAll('[data-matrix-subtab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       setState({ matrixSubTab: btn.dataset.matrixSubtab });
@@ -695,7 +798,7 @@ export function renderMatrixTab(container, state) {
 
   const subContent = container.querySelector('#matrix-subtab-content');
   if (state.matrixSubTab === MATRIX_SUBTABS.OPERATIONS) {
-    renderOperationsSubTab(subContent, state, activeDecker, encounter.matrixHost);
+    renderOperationsSubTab(subContent, state, activeDecker, encounter.matrixHost, visibleEntities);
   } else {
     renderCybercombatSubTab(subContent, state, activeDecker, matrixEntities);
   }

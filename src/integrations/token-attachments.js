@@ -11,7 +11,8 @@ export function getDefaultDisplayConfig() {
     showTokenStatus: true,
     showTokenName: true,
     showWoundStun: true,
-    showWhenUninjured: true
+    showWhenUninjured: true,
+    enableSpellcastFx: true
   };
 }
 

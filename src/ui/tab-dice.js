@@ -12,10 +12,10 @@ import {
 
 function escapeHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function formatTime(ts) {
@@ -144,7 +144,7 @@ export function renderDiceTab(container, state) {
             <span style="font-size: 11px; color: var(--text-muted);">Visibility:</span>
             <select class="form-control" id="dice-roll-target" style="padding: 3px 6px; font-size: 11px; width: auto;">
               <option value="everyone" ${form.rollTarget === 'everyone' ? 'selected' : ''}>Everyone</option>
-              <option value="dm" ${form.rollTarget === 'dm' ? 'selected' : ''}>GM & Self</option>
+              <option value="dm" ${form.rollTarget === 'dm' ? 'selected' : ''}>GM &amp; Self</option>
               <option value="gm_only" ${form.rollTarget === 'gm_only' ? 'selected' : ''}>GM Only</option>
               <option value="self" ${form.rollTarget === 'self' ? 'selected' : ''}>Self Only</option>
             </select>

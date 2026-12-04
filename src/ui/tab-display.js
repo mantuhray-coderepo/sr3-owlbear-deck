@@ -14,10 +14,10 @@ import {
 
 function escapeHtml(str) {
   return String(str ?? '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function getUtf8ByteLength(obj) {
@@ -108,16 +108,26 @@ export function renderDisplayTab(container, state) {
 
     <div class="status-card" style="margin-bottom: 10px;">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">TOKEN ATTACHMENT DISPLAY (GM ONLY)</strong>
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">TOKEN ATTACHMENT &amp; VFX DISPLAY (GM ONLY)</strong>
         <button type="button" class="btn btn-sm" id="btn-sync-attachments" title="Re-align all token attachments now">Sync Now</button>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 8px;">
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer;">
           <span>
+            <strong>Enable Spellcast FX Visual Effects</strong>
+            <span style="display: block; font-size: 11px; color: var(--text-muted);">
+              Triggers gunshots, bursts, melee slashes, spell projectiles, and lasting sustained spell auras via Spellcast FX.
+            </span>
+          </span>
+          <input type="checkbox" id="cfg-enable-vfx" ${cfg.enableSpellcastFx !== false ? 'checked' : ''} />
+        </label>
+
+        <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer;">
+          <span>
             <strong>Enable Token Status Attachments</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
-              Attaches stacked wound bars & name beneath linked tokens; auto-scales on resize and hides when token is hidden.
+              Attaches stacked wound bars &amp; name beneath linked tokens; auto-scales on resize and hides when token is hidden.
             </span>
           </span>
           <input type="checkbox" id="cfg-show-status" ${cfg.showTokenStatus ? 'checked' : ''} />
@@ -135,7 +145,7 @@ export function renderDisplayTab(container, state) {
 
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; opacity: ${cfg.showTokenStatus ? '1' : '0.5'};">
           <span>
-            <strong>Display Physical (Red) & Stun (Orange) Bars</strong>
+            <strong>Display Physical (Red) &amp; Stun (Orange) Bars</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
               Bars start empty at 0 wounds and fill from left to right as Physical and Stun boxes accumulate.
             </span>
@@ -191,6 +201,10 @@ export function renderDisplayTab(container, state) {
 
   container.querySelector('#btn-sync-attachments')?.addEventListener('click', async () => {
     await forceSyncTokenAttachments();
+  });
+
+  container.querySelector('#cfg-enable-vfx')?.addEventListener('change', async (e) => {
+    await updateDisplayConfig({ enableSpellcastFx: e.target.checked });
   });
 
   container.querySelector('#cfg-show-status')?.addEventListener('change', async (e) => {
