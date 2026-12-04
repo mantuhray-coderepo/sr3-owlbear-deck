@@ -1,13 +1,13 @@
 # SR3 Tactical — Owlbear Rodeo Extension
 
-**SR3 Tactical** is a dedicated *Shadowrun 3rd Edition* tactical tracker, combat resolver, magic/astral suite, Matrix deck, and vehicle/rigging console for **Owlbear Rodeo**. It integrates natively with **Dice+** (3D dice rolling) and **Spellcast FX** (battlemap visual effects and lasting spell auras).
+**SR3 Tactical** is a dedicated *Shadowrun 3rd Edition* tactical tracker, combat resolver, magic/astral suite, Matrix deck, and vehicle/rigging console for **Owlbear Rodeo**. It integrates natively with **Dice+** (3D dice rolling) and **Spellcast FX** (battlemap visual effects and lasting spell auras). The integration of those extensions requires you install them. You can toggle their use and use the native random number generator if you elect not to integrate those extensions in your room.
 
 ---
 
 ## Installation
 
 1. Open your Owlbear Rodeo room and click **Extensions** (puzzle piece icon) → **Add Custom Extension**.
-2. Paste your hosted manifest URL:
+2. Paste the manifest URL:
    ```text
    https://sr3-owlbear-deck.onrender.com/manifest.json
    ```
@@ -18,22 +18,23 @@
 ## Core Features & User Guide
 
 ### 1. Roster Tab
-* **Entity Management:** Create and edit `PC`, `NPC`, `Critter / Spirit`, `Vehicle / Drone`, `Matrix Persona`, and `IC Construct` records.
-* **Token Linking:** Right-click any character token on the map and choose **Add to SR3 Roster** or **Add to SR3 Initiative**, or link a token inside the **Edit** modal.
-* **Weapons & Ammunition Loadout:** Add weapons with damage codes, firing modes (`SS`, `SA`, `BF`, `FA`, `Melee`), ammo types (`Regular`, `APDS`, `Explosive`, `Flechette`, `Gel`, `Tracer`), clip sizes, recoil compensation, and reload methods. Expanded Roster cards display live round counts with `-1`, `+1`, and **Reload** controls.
-* **Reflex & Initiative Enhancements:** Add toggleable Cyberware, Bioware, Magic, or Adept reflex enhancements (`+Reaction`, `+Init Dice`).
-* **JSON Import / Export:** Export your entire scene roster to `.json` or merge/replace encounters from saved JSON files.
-* **Role Gating:** GMs see all entities and controls; Players only see visible entities and can edit/roll only for characters assigned to them.
+* **Entity Management:** Create and edit `PC`, `NPC`, `Critter / Spirit`, `Vehicle / Drone`, `Matrix Persona`, and `IC Construct` records. Some functions will not work if the appropriate entity is not present.
+* **Token Linking:** Right-click any character token on the map and choose **Add to SR3 Roster** or **Add to SR3 Initiative**, or link a token inside the **Edit** modal. Adding an entity to the roster only makes it available for configuration and use. It must be added to the initiative to participate in passes and turns.
+* **Weapons & Ammunition Loadout:** Add weapons with damage codes, firing modes (`SS`, `SA`, `BF`, `FA`, `Melee`), ammo types (`Regular`, `APDS`, `Explosive`, `Flechette`, `Gel`, `Tracer`), clip sizes, recoil compensation, and reload methods. Expanded Roster cards display live round counts with `-1`, `+1`, and **Reload** controls. Yes, I know, it's a magazine, not a clip. Clip just fit better in the drop list. 
+* **Reflex & Initiative Enhancements:** Add toggleable Cyberware, Bioware, Magic, or Adept reflex enhancements (`+Reaction`, `+Init Dice`). 
+* **JSON Import / Export:** Export your entire scene roster to `.json` or merge/replace encounters from saved JSON files. There are already a few entities of each type. You can export them to get the template for any custom objects you wish to add. No more than 50 entities can be placed in a scene and they don't have persistence across scenes, so keep your encounter templates handy. Prep is everything Chummer.
+* **Role Gating:** GMs see all entities and controls; Players only see visible entities and can edit/roll only for characters assigned to them. You can control visibility of entities in the panel, but making something invisible in the panel does not make the linked token hidden. It only hides the entity from the players in the panel. It's an all or none proposition. If you hide an entity from one player, you hide it from them all. Players have agency on rolling a lot of things, but not everything. The built in dice roller is for your edge case and one off dice rolling needs. 
 
 ### 2. Combat Tab
 * **Initiative Sub-Tab:**
   * Click **Roll All Init** to roll initiative for all active combatants. When **Dice+ 3D** is active, player-owned characters roll 3D dice in parallel (each player sees only their own dice) while GM-controlled NPCs resolve instantaneously.
-  * Track **Free**, **Simple 1**, **Simple 2**, and **Complex** actions per phase, spend consumable dice pools inline, and step through Passes (`-10` per Pass) with **Next Phase ▶** and **New Turn** (which refreshes all pools).
+  * Track **Free**, **Simple 1**, **Simple 2**, and **Complex** actions per phase, spend consumable dice pools inline, and step through Passes (`-10` per Pass) with **Next Phase ▶** and **New Turn** (which refreshes all pools). SR3 is crunchy. This smooths the chunk in that crunchy peanut butter by forcing action economy by the book.
 * **Resolve Attack Sub-Tab:**
   * Supports **Ranged** and **Melee** attacks with full SR3 TN breakdowns (range, cover, movement, recoil, smartlink, take aim, called shot, friends in melee, reach, and lighting/weather vs. vision mode).
-  * **Automatic Ammo Tracking:** Selecting a saved weapon automatically deducts `1` (SS/SA), `3` (BF), or `4–10` (FA) rounds on **Roll Attack**, clamps partial bursts when fewer rounds remain, disables firing at `0` rounds, and marks off a Simple/Complex action on **Reload**.
-  * **Immunity to Normal Weapons:** Automatically detects materialized spirits (`Immunity to Normal Weapons`), blocking non-magical attacks with modified Power $\le 2 	imes 	ext{Force}$ and granting $\lfloor (2 	imes 	ext{Force}) / 2 floor$ automatic hardened armor soak successes when penetrated.
-  * **Spellcast FX:** Automatically fires gunshots, bursts, melee slashes, or explosions on the map.
+  * **Automatic Ammo Tracking:** Selecting a saved weapon automatically deducts `1` (SS/SA), `3` (BF), or `4–10` (FA) rounds on **Roll Attack**, clamps partial bursts when fewer rounds remain, disables firing at `0` rounds, and marks off a Simple/Complex action on **Reload**. Nobody has time to go through the pain of tracking ammo. What this can't do is allow you to fill a magazine with APD ammo and put tracers in the last five rounds so you know a mag change is coming in hot. You and the players can see the number though, so resolve that part how you like.
+  * **Immunity to Normal Weapons:** Automatically detects materialized spirits (`Immunity to Normal Weapons`), blocking non-magical attacks with modified Power $\le 2 	imes 	ext{Force}$ and granting $\lfloor (2 	imes 	ext{Force}) / 2 
+floor$ automatic hardened armor soak successes when penetrated. Casper is not friendly a friendly ghost. If you don't have a magic weapon, you are gonna need some serious heat.
+  * **Spellcast FX:** Automatically fires gunshots, bursts, melee slashes, or explosions on the map. Again, this is an integration. You need the super awesome extension installed to make this integration work.
 * **Explosives / AoE Sub-Tab:**
   * Presets for HE, Frag, Concussion, Flash-Bang, Thermal Smoke, and HE Rockets.
   * Rolls throw/launch tests, calculates **Scatter Distance** (`xD6 − successes`) and **Clock-Face Direction**, fires an explosion/cloud VFX on the map, and resolves **multi-target blast falloff** (`Power − Distance × Falloff`) and soak per target.
