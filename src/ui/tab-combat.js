@@ -4,6 +4,7 @@ import {
   ENHANCEMENT_SOURCES,
   ENHANCEMENT_SOURCE_LABELS,
   ENTITY_TYPE_LABELS,
+  EXPLOSIVE_PRESETS,
   FIRING_MODES,
   LIGHTING_LEVELS,
   MOVEMENT_LABELS,
@@ -18,6 +19,7 @@ import {
 import {
   adjustCombatantPool,
   advanceCombatPhase,
+  applyCrossPlaneDamage,
   executeSR3Roll,
   getAllSceneEntities,
   getEncounterState,
@@ -38,15 +40,18 @@ import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import {
   calculateAttackParameters,
+  calculateBlastTargetDamage,
   calculateDamageAndSoak,
   calculateDefenseParameters,
+  calculateExplosiveScatter,
   getImmunityToNormalWeapons,
   inferMagicalAttack
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
 import { createEnhancement } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
 import {
   clearCasterSustainedAuras,
-  triggerCombatAttackVfx
+  triggerCombatAttackVfx,
+  triggerExplosionVfx
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/spellcast-fx.js';
 
 function escapeHtml(str) {
@@ -1622,6 +1627,418 @@ function renderModifiersSubTab(container, state) {
   });
 }
 
+
+function renderExplosivesSubTab(container, state) {
+  const isGM = state.playerRole === 'GM';
+  const encounter = getEncounterState(state);
+  const allEntities = getAllSceneEntities(state);
+  const visibleEntities = isGM
+    ? allEntities
+    : allEntities.filter((e) => Boolean(e.isVisible) || (e.ownerId && e.ownerId === state.playerId));
+
+  if (visibleEntities.length === 0) {
+    container.innerHTML = `
+      <div class="status-card" style="color: var(--text-muted); text-align: center;">
+        Add combatants to the scene Roster before resolving explosives.
+      </div>
+    `;
+    return;
+  }
+
+  const form = state.explosivesForm;
+  const attacker =
+    visibleEntities.find((e) => e.id === form.attackerId) ||
+    visibleEntities.find((e) => e.id === encounter.activeCombatantId) ||
+    visibleEntities[0];
+  const primaryTarget =
+    visibleEntities.find((e) => e.id === form.primaryTargetId && e.id !== attacker.id) ||
+    visibleEntities.find((e) => e.id !== attacker.id) ||
+    visibleEntities[0];
+
+  const preset = EXPLOSIVE_PRESETS.find((p) => p.id === form.presetId) || EXPLOSIVE_PRESETS[0];
+  const rangeObj = RANGE_BANDS.find((r) => r.id === form.rangeBand) || RANGE_BANDS[1];
+  const attackerPools = computeDerivedStats(attacker).pools || {};
+  const maxPool = Math.min(Number(form.skillRating) || 1, Number(attackerPools.combat?.current) || 0);
+  const clampedPool = Math.min(maxPool, Math.max(0, Number(form.combatPoolSpend) || 0));
+  const attackerMods = getCombatantModifierBreakdown(attacker, encounter.environment, allEntities);
+  const throwTn = Math.max(2, rangeObj.baseTn + attackerMods.rangedAttackTnMod);
+
+  const aoeTargets = Array.isArray(form.aoeTargets) ? form.aoeTargets : [];
+
+  const updateForm = (patch) => {
+    setState({
+      explosivesForm: {
+        ...state.explosivesForm,
+        attackerId: attacker.id,
+        primaryTargetId: primaryTarget.id,
+        ...patch
+      }
+    });
+  };
+
+  container.innerHTML = `
+    <div class="status-card" style="margin-bottom: 10px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-amber);">1. THROW / LAUNCH EXPLOSIVE &amp; SCATTER</strong>
+        <button type="button" class="btn btn-sm" id="btn-reset-exp">Reset</button>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Thrower / Launcher</label>
+          <select class="form-control" id="exp-attacker">
+            ${visibleEntities
+              .map(
+                (e) =>
+                  `<option value="${escapeHtml(e.id)}" ${attacker.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Aim Point / Primary Token (VFX Center)</label>
+          <select class="form-control" id="exp-target">
+            ${visibleEntities
+              .map(
+                (e) =>
+                  `<option value="${escapeHtml(e.id)}" ${primaryTarget.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group" style="flex: 2;">
+          <label>Explosive Preset</label>
+          <select class="form-control" id="exp-preset">
+            ${EXPLOSIVE_PRESETS.map(
+              (p) => `<option value="${p.id}" ${form.presetId === p.id ? 'selected' : ''}>${p.label}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Base Code</label>
+          <input type="text" class="form-control" id="exp-dmg-code" value="${escapeHtml(form.damageCode)}" />
+        </div>
+        <div class="form-group">
+          <label>Falloff / m</label>
+          <input type="number" min="1" max="5" class="form-control" id="exp-falloff" value="${form.falloffPerMeter}" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Throwing / Heavy Wpn Skill</label>
+          <input type="number" min="1" max="20" class="form-control" id="exp-skill" value="${form.skillRating}" />
+        </div>
+        <div class="form-group">
+          <label>Combat Pool (Max ${maxPool})</label>
+          <input type="number" min="0" max="${maxPool}" class="form-control" id="exp-pool" value="${clampedPool}" />
+        </div>
+        <div class="form-group">
+          <label>Range Band</label>
+          <select class="form-control" id="exp-range">
+            ${RANGE_BANDS.map(
+              (r) => `<option value="${r.id}" ${form.rangeBand === r.id ? 'selected' : ''}>${r.label}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="form-group" style="max-width: 78px;">
+          <label>Scatter D6</label>
+          <input type="number" min="1" max="6" class="form-control" id="exp-scatter-dice" value="${form.scatterDice}" />
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="btn-throw-explosive" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        THROW / DETONATE (${Number(form.skillRating) + clampedPool}D6 vs TN ${throwTn} + SCATTER + VFX)
+      </button>
+
+      ${
+        form.throwResult && form.scatterResult
+          ? `
+        <div style="margin-top: 8px; padding: 8px; border-radius: 4px; background: rgba(245, 158, 11, 0.12); border: 1px solid var(--accent-amber); font-size: 11px;">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span><strong>Throw Roll:</strong> [${form.throwResult.dice.join(', ')}] (${form.throwResult.successes} succ)</span>
+            <span class="badge" style="color: ${form.scatterResult.onTarget ? 'var(--accent-green)' : 'var(--accent-amber)'};">
+              ${form.scatterResult.onTarget ? 'DIRECT HIT (0m)' : `SCATTER: ${form.scatterResult.distanceMeters}m`}
+            </span>
+          </div>
+          <div style="color: var(--text-primary);">
+            <strong>Direction:</strong> ${escapeHtml(form.scatterResult.directionLabel)}
+          </div>
+        </div>
+      `
+          : ''
+      }
+    </div>
+
+    <div class="status-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-secondary);">2. MULTI-TARGET BLAST RADIUS &amp; SOAK</strong>
+        <button type="button" class="btn btn-sm" id="btn-add-primary-aoe">+ Add Primary Target</button>
+      </div>
+
+      <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+        <select class="form-control" id="exp-add-target-select">
+          <option value="">-- Add Entity Caught in Blast --</option>
+          ${visibleEntities
+            .filter((e) => !aoeTargets.some((t) => t.entityId === e.id))
+            .map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`)
+            .join('')}
+        </select>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-add-aoe-target">Add</button>
+      </div>
+
+      ${
+        aoeTargets.length === 0
+          ? `<p style="font-size: 11px; color: var(--text-muted); text-align: center;">Add targets inside the blast radius above to calculate distance falloff and roll soak.</p>`
+          : aoeTargets
+              .map((t, idx) => {
+                const ent = visibleEntities.find((e) => e.id === t.entityId);
+                if (!ent) return '';
+                const blast = calculateBlastTargetDamage({
+                  defender: ent,
+                  baseDamageCode: form.damageCode,
+                  damageType: form.damageType,
+                  falloffPerMeter: form.falloffPerMeter,
+                  distanceMeters: t.distanceMeters,
+                  soakSuccesses: t.soakResult?.successes || 0
+                });
+
+                return `
+                  <div class="enh-row" style="flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; margin-bottom: 6px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                      <div>
+                        <strong>${escapeHtml(ent.name)}</strong>
+                        <span class="badge" style="margin-left: 4px; color: var(--accent-amber);">${blast.damageCodeLabel}</span>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 4px;">
+                        <label style="margin: 0; font-size: 10px;">Dist (m):</label>
+                        <input type="number" min="0" max="30" class="form-control" data-aoe-dist-idx="${idx}" value="${t.distanceMeters}" style="width: 54px; padding: 2px 4px; font-size: 11px;" />
+                        <button type="button" class="btn btn-sm btn-danger" data-aoe-del-idx="${idx}">✕</button>
+                      </div>
+                    </div>
+
+                    ${
+                      blast.outOfBlast
+                        ? `<span style="font-size: 11px; color: var(--text-muted);">Outside effective blast radius (Power &lt; 2).</span>`
+                        : blast.immuneToAttack
+                          ? `<span style="font-size: 11px; color: var(--accent-purple);"><strong>IMMUNE TO NORMAL WEAPONS</strong> (Power &le; 2×Force).</span>`
+                          : `
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
+                          <button type="button" class="btn btn-sm btn-primary" data-aoe-soak-idx="${idx}" ${state.dicePending ? 'disabled' : ''}>
+                            Roll Soak (${blast.defenderBody}D6 vs TN ${blast.resistanceTn})
+                          </button>
+                          ${
+                            t.soakResult
+                              ? `
+                            <span style="font-size: 11px;">
+                              [${t.soakResult.dice.join(', ')}] → <strong>${blast.finalLevelLabel}</strong>
+                            </span>
+                            ${
+                              blast.boxesToApply > 0
+                                ? `<button type="button" class="btn btn-sm btn-danger" data-aoe-apply-idx="${idx}" ${t.damageApplied ? 'disabled' : ''}>
+                                    ${t.damageApplied ? `✓ Applied ${blast.boxesToApply}` : `Apply ${blast.boxesToApply} ${blast.finalDamageType.toUpperCase()}`}
+                                   </button>`
+                                : `<span class="badge" style="color: var(--accent-green);">Soaked</span>`
+                            }
+                          `
+                              : ''
+                          }
+                        </div>
+                      `
+                    }
+                  </div>
+                `;
+              })
+              .join('')
+      }
+    </div>
+  `;
+
+  container.querySelector('#btn-reset-exp')?.addEventListener('click', () => {
+    updateForm({ throwResult: null, scatterResult: null, aoeTargets: [] });
+  });
+
+  container.querySelector('#exp-attacker')?.addEventListener('change', (e) => updateForm({ attackerId: e.target.value }));
+  container.querySelector('#exp-target')?.addEventListener('change', (e) => updateForm({ primaryTargetId: e.target.value }));
+  container.querySelector('#exp-preset')?.addEventListener('change', (e) => {
+    const nextPreset = EXPLOSIVE_PRESETS.find((p) => p.id === e.target.value) || EXPLOSIVE_PRESETS[0];
+    updateForm({
+      presetId: nextPreset.id,
+      damageCode: nextPreset.damageCode,
+      damageType: nextPreset.damageType,
+      falloffPerMeter: nextPreset.falloff
+    });
+  });
+  container.querySelector('#exp-dmg-code')?.addEventListener('change', (e) => updateForm({ damageCode: e.target.value }));
+  container.querySelector('#exp-falloff')?.addEventListener('change', (e) => updateForm({ falloffPerMeter: Math.max(1, Number(e.target.value) || 1) }));
+  container.querySelector('#exp-skill')?.addEventListener('change', (e) => updateForm({ skillRating: Math.max(1, Number(e.target.value) || 1) }));
+  container.querySelector('#exp-pool')?.addEventListener('change', (e) => updateForm({ combatPoolSpend: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#exp-range')?.addEventListener('change', (e) => updateForm({ rangeBand: e.target.value }));
+  container.querySelector('#exp-scatter-dice')?.addEventListener('change', (e) => updateForm({ scatterDice: Math.max(1, Math.min(6, Number(e.target.value) || 2)) }));
+
+  container.querySelector('#btn-throw-explosive')?.addEventListener('click', async () => {
+    if (clampedPool > 0) {
+      await adjustCombatantPool(attacker.id, 'combat', -clampedPool);
+    }
+
+    // Deduct 1 grenade if attacker has a matching grenade/rocket weapon in loadout
+    const matchingWpn = (attacker.weapons || []).find(
+      (w) => /grenade|rocket|missile|bomb|smoke|flash/i.test(w.name) && (Number(w.ammoCurrent) || 0) > 0
+    );
+    if (matchingWpn) {
+      await patchEntity(attacker.id, (curr) => ({
+        ...curr,
+        weapons: (curr.weapons || []).map((w) =>
+          w.id === matchingWpn.id ? { ...w, ammoCurrent: Math.max(0, (Number(w.ammoCurrent) || 0) - 1) } : w
+        )
+      }));
+    }
+
+    const throwRes = await executeSR3Roll({
+      diceCount: (Number(form.skillRating) || 1) + clampedPool,
+      baseTn: throwTn,
+      tnModifier: 0,
+      testType: 'success',
+      ruleOfSix: true,
+      label: `${attacker.name} — Throw ${preset.label.split(' (')[0]}`,
+      rollTarget: state.diceForm?.rollTarget || 'everyone'
+    });
+
+    const scatterRoll = await executeSR3Roll({
+      diceCount: Math.max(1, Number(form.scatterDice) || 2),
+      baseTn: 2,
+      tnModifier: 0,
+      testType: 'initiative',
+      ruleOfSix: false,
+      label: `Scatter Distance (${form.scatterDice}D6)`,
+      suppressLog: true
+    });
+
+    const dirDie = Math.floor(Math.random() * 6) + 1;
+    const scatterInfo = calculateExplosiveScatter(scatterRoll.sumTotal, throwRes.successes, dirDie);
+
+    await triggerExplosionVfx({
+      targetEntity: primaryTarget,
+      element: preset.vfxElement,
+      style: preset.vfxStyle,
+      radiusCells: preset.radiusCells,
+      enabled: encounter.displayConfig?.enableSpellcastFx !== false
+    });
+
+    const nextTargets = aoeTargets.some((t) => t.entityId === primaryTarget.id)
+      ? aoeTargets
+      : [...aoeTargets, { entityId: primaryTarget.id, distanceMeters: scatterInfo.distanceMeters, soakResult: null, damageApplied: false }];
+
+    updateForm({
+      combatPoolSpend: clampedPool,
+      throwResult: throwRes,
+      scatterResult: scatterInfo,
+      aoeTargets: nextTargets
+    });
+  });
+
+  container.querySelector('#btn-add-primary-aoe')?.addEventListener('click', () => {
+    if (aoeTargets.some((t) => t.entityId === primaryTarget.id)) return;
+    updateForm({
+      aoeTargets: [
+        ...aoeTargets,
+        { entityId: primaryTarget.id, distanceMeters: form.scatterResult?.distanceMeters || 0, soakResult: null, damageApplied: false }
+      ]
+    });
+  });
+
+  container.querySelector('#btn-add-aoe-target')?.addEventListener('click', () => {
+    const selId = container.querySelector('#exp-add-target-select')?.value;
+    if (!selId || aoeTargets.some((t) => t.entityId === selId)) return;
+    updateForm({
+      aoeTargets: [
+        ...aoeTargets,
+        { entityId: selId, distanceMeters: 2, soakResult: null, damageApplied: false }
+      ]
+    });
+  });
+
+  container.querySelectorAll('[data-aoe-dist-idx]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const idx = Number(input.dataset.aoeDistIdx);
+      const next = aoeTargets.map((t, i) =>
+        i === idx ? { ...t, distanceMeters: Math.max(0, Number(input.value) || 0), soakResult: null, damageApplied: false } : t
+      );
+      updateForm({ aoeTargets: next });
+    });
+  });
+
+  container.querySelectorAll('[data-aoe-del-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.aoeDelIdx);
+      updateForm({ aoeTargets: aoeTargets.filter((_, i) => i !== idx) });
+    });
+  });
+
+  container.querySelectorAll('[data-aoe-soak-idx]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.aoeSoakIdx);
+      const t = aoeTargets[idx];
+      const ent = visibleEntities.find((e) => e.id === t?.entityId);
+      if (!ent) return;
+
+      const blast = calculateBlastTargetDamage({
+        defender: ent,
+        baseDamageCode: form.damageCode,
+        damageType: form.damageType,
+        falloffPerMeter: form.falloffPerMeter,
+        distanceMeters: t.distanceMeters,
+        soakSuccesses: 0
+      });
+
+      const soakRes = await executeSR3Roll({
+        diceCount: blast.defenderBody,
+        baseTn: blast.resistanceTn,
+        tnModifier: 0,
+        testType: 'success',
+        ruleOfSix: true,
+        label: `${ent.name} — Blast Resistance (${blast.damageCodeLabel})`,
+        rollTarget: state.diceForm?.rollTarget || 'everyone'
+      });
+
+      const next = aoeTargets.map((item, i) =>
+        i === idx ? { ...item, soakResult: soakRes, damageApplied: false } : item
+      );
+      updateForm({ aoeTargets: next });
+    });
+  });
+
+  container.querySelectorAll('[data-aoe-apply-idx]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.aoeApplyIdx);
+      const t = aoeTargets[idx];
+      const ent = visibleEntities.find((e) => e.id === t?.entityId);
+      if (!ent || t.damageApplied) return;
+
+      const blast = calculateBlastTargetDamage({
+        defender: ent,
+        baseDamageCode: form.damageCode,
+        damageType: form.damageType,
+        falloffPerMeter: form.falloffPerMeter,
+        distanceMeters: t.distanceMeters,
+        soakSuccesses: t.soakResult?.successes || 0
+      });
+
+      if (blast.boxesToApply > 0) {
+        await applyCrossPlaneDamage(ent.id, blast.finalDamageType, blast.boxesToApply);
+      }
+
+      const next = aoeTargets.map((item, i) =>
+        i === idx ? { ...item, damageApplied: true } : item
+      );
+      updateForm({ aoeTargets: next });
+    });
+  });
+}
+
 export function renderCombatTab(container, state) {
   if (!state.sceneReady) {
     container.innerHTML = `
@@ -1643,6 +2060,9 @@ export function renderCombatTab(container, state) {
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.RESOLVER ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.RESOLVER}">
         Resolve Attack
       </button>
+      <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.EXPLOSIVES ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.EXPLOSIVES}">
+        Explosives / AoE
+      </button>
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.MODIFIERS ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.MODIFIERS}">
         Modifiers &amp; Pools
       </button>
@@ -1661,6 +2081,8 @@ export function renderCombatTab(container, state) {
     renderInitiativeSubTab(subContent, state);
   } else if (state.combatSubTab === COMBAT_SUBTABS.RESOLVER) {
     renderResolverSubTab(subContent, state);
+  } else if (state.combatSubTab === COMBAT_SUBTABS.EXPLOSIVES) {
+    renderExplosivesSubTab(subContent, state);
   } else {
     renderModifiersSubTab(subContent, state);
   }

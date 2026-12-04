@@ -2,6 +2,7 @@ import {
   ASTRAL_SUBTABS,
   COMBAT_SUBTABS,
   MATRIX_SUBTABS,
+  RIGGING_SUBTABS,
   ROLL_ENGINES,
   TABS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
@@ -17,9 +18,11 @@ const state = {
   combatSubTab: COMBAT_SUBTABS.INITIATIVE,
   astralSubTab: ASTRAL_SUBTABS.SORCERY,
   matrixSubTab: MATRIX_SUBTABS.OPERATIONS,
+  riggingSubTab: RIGGING_SUBTABS.OPERATIONS,
   selectedCombatantId: '',
   selectedMageId: '',
   selectedDeckerId: '',
+  selectedVehicleId: '',
   rosterFilter: 'all',
   expandedIds: [],
   expandedInitIds: [],
@@ -71,6 +74,21 @@ const state = {
     defenseResult: null,
     soakResult: null,
     damageApplied: false
+  },
+  explosivesForm: {
+    attackerId: '',
+    primaryTargetId: '',
+    presetId: 'he_grenade',
+    damageCode: '10S',
+    damageType: 'physical',
+    falloffPerMeter: 1,
+    skillRating: 5,
+    combatPoolSpend: 2,
+    rangeBand: 'medium',
+    scatterDice: 2,
+    throwResult: null,
+    scatterResult: null,
+    aoeTargets: []
   },
   sorceryForm: {
     spellName: 'Mana Bolt',
@@ -125,6 +143,31 @@ const state = {
     deckerResult: null,
     hostResult: null,
     tallyAdded: 0
+  },
+  riggingOpForm: {
+    testMode: 'maneuver',
+    vehicleSkill: 5,
+    controlPoolSpend: 2,
+    terrainMod: 0,
+    speedMod: 0,
+    crashBaseTn: 4,
+    rollResult: null
+  },
+  vehicleCombatForm: {
+    mode: 'gunnery',
+    attackerId: '',
+    defenderId: '',
+    gunnerySkill: 5,
+    controlPoolAtk: 2,
+    weaponName: 'Vehicle Weapon / Turret',
+    damageCode: '10S',
+    ramSpeed: 80,
+    ramType: 't_bone',
+    defenderDodgePool: 2,
+    atkResult: null,
+    defResult: null,
+    soakResult: null,
+    damageApplied: false
   },
   cybercombatForm: {
     attackerId: '',

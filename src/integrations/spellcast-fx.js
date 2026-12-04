@@ -238,6 +238,28 @@ export async function triggerCombatAttackVfx({
     return;
   }
 
+  const isExplosive =
+    lowerWeapon.includes('grenade') ||
+    lowerWeapon.includes('rocket') ||
+    lowerWeapon.includes('missile') ||
+    lowerWeapon.includes('explosive') ||
+    lowerWeapon.includes('bomb') ||
+    lowerWeapon.includes('flash') ||
+    lowerWeapon.includes('smoke');
+
+  if (isExplosive) {
+    const isSmoke = lowerWeapon.includes('smoke');
+    const isFlash = lowerWeapon.includes('flash');
+    await broadcastSpellcastFx({
+      element: isSmoke ? 'tenebres' : isFlash ? 'lumiere' : 'feu',
+      style: isSmoke ? 'nuage' : 'explosion',
+      size: 'L',
+      cells: isSmoke ? 4 : 3,
+      at: defToken.position
+    });
+    return;
+  }
+
   const isBurstOrAuto = firingMode === 'bf' || firingMode === 'fa';
   const isEnergyOrLaser =
     lowerWeapon.includes('laser') ||
@@ -384,4 +406,26 @@ export async function clearCasterSustainedAuras(casterId) {
   } catch (err) {
     console.warn('[SR3 Tactical] Failed to clear Spellcast FX durable auras:', err);
   }
+}
+
+export async function triggerExplosionVfx({
+  targetEntity,
+  element = 'feu',
+  style = 'explosion',
+  radiusCells = 3,
+  enabled = true
+}) {
+  if (!enabled || !targetEntity) return;
+  const state = getState();
+  const itemsById = new Map(state.items.map((i) => [i.id, i]));
+  const token = resolveTokenCenter(targetEntity, itemsById);
+  if (!token) return;
+
+  await broadcastSpellcastFx({
+    element,
+    style,
+    size: radiusCells >= 4 ? 'XL' : 'L',
+    cells: Math.max(1, Number(radiusCells) || 3),
+    at: token.position
+  });
 }
