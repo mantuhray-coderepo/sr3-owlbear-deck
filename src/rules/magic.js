@@ -1,3 +1,8 @@
+/**
+ * SR3 Magic & Astral rules engine.
+ * Calculates Sorcery casting TNs, Spell Drain (Stun vs Physical when Force > Magic),
+ * Conjuring TNs/Drain, Astral attributes, and Astral Combat damage resistance.
+ */
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 
 const DRAIN_LEVELS = ['None', 'L', 'M', 'S', 'D'];

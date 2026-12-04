@@ -1,3 +1,8 @@
+/**
+ * Broadcast and durable-aura integration for the Owlbear Rodeo Spellcast FX extension.
+ * Maps SR3 gunfire, bursts, melee strikes, explosives, sorcery spells, and sustained
+ * spell auras to Spellcast FX elements and styles.
+ */
 import OBR from 'https://esm.sh/@owlbear-rodeo/sdk@3.0.0';
 import { getState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 

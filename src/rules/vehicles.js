@@ -1,3 +1,8 @@
+/**
+ * SR3 Vehicle & Rigging rules engine.
+ * Computes Jumped-In VCR Reaction/Control Pool inheritance, Maneuver Open Tests,
+ * Crash Resistance Tests, Sensor-Enhanced Gunnery, and Ramming/Collision damage.
+ */
 import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getCombatantModifierBreakdown, resolveLinkedHost } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';

@@ -1,3 +1,8 @@
+/**
+ * Dice / Log tab UI: Text Console vs Dice+ 3D engine toggle, Success/Open/Initiative
+ * roller controls, and shared scene Roll Log.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import { ROLL_ENGINES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import {
@@ -10,13 +15,6 @@ import {
   checkDicePlusReady
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/dice-plus.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function formatTime(ts) {
   if (!ts) return '';

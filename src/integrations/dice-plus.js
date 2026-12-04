@@ -1,3 +1,8 @@
+/**
+ * Broadcast bridge for the Owlbear Rodeo Dice+ 3D extension.
+ * Sends 3D roll requests, validates returned die arrays, and routes results
+ * into the SR3 dice evaluator and shared roll log.
+ */
 import OBR from 'https://esm.sh/@owlbear-rodeo/sdk@3.0.0';
 import { EXTENSION_ID } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getState, setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
@@ -71,7 +76,9 @@ export function initDicePlusBridge(onResolvedRoll) {
       if (Array.isArray(group.dice)) {
         for (const die of group.dice) {
           if (die.kept !== false) {
-            diceValues.push(Number(die.value) || 1);
+            const rawVal = Number(die.value);
+            const cleanVal = Number.isFinite(rawVal) ? Math.max(1, Math.min(60, Math.floor(rawVal))) : 1;
+            diceValues.push(cleanVal);
           }
         }
       }

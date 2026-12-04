@@ -1,3 +1,8 @@
+/**
+ * Astral & Magic tab UI: Sorcery & Drain, Conjuring & Spirits (with 1-click spawn),
+ * and Astral Space (with Project Astral Form / Return to Body and Astral Combat).
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   ASTRAL_SUBTABS,
   DRAIN_LEVELS,
@@ -36,13 +41,6 @@ import {
   triggerSorceryCastVfx
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/spellcast-fx.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function getMagicianEntities(entities) {
   return entities.filter(

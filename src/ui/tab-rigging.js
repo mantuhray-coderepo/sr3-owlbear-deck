@@ -1,3 +1,8 @@
+/**
+ * Rigging & Vehicles tab UI: VCR Jump-In linking, Handling/Maneuver Open Tests,
+ * Crash Tests, Sensor-Enhanced Gunnery, and Vehicle Ramming.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   ENTITY_TYPES,
   RIGGING_SUBTABS
@@ -21,13 +26,6 @@ import {
 import { calculateDamageAndSoak } from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
 import { triggerCombatAttackVfx } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/spellcast-fx.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function getVehicleEntities(entities) {
   return entities.filter((e) => e.type === ENTITY_TYPES.VEHICLE);

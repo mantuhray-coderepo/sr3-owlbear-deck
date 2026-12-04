@@ -1,3 +1,7 @@
+/**
+ * Entity factory, weapon/enhancement builders, and hardened JSON import/export
+ * sanitizer (prototype-pollution protection, batch caps, and range clamping).
+ */
 import {
   AMMO_TYPES,
   ENHANCEMENT_SOURCES,

@@ -1,3 +1,9 @@
+/**
+ * Shadowrun 3rd Edition combat mathematics engine.
+ * Handles damage code parsing, ammo presets, firing-mode/partial-burst clamping,
+ * Immunity to Normal Weapons (hardened armor), attack/defense TNs, damage staging,
+ * soak resistance, explosive scatter, and multi-target blast falloff.
+ */
 import { AMMO_TYPES, ENTITY_TYPES, MOVEMENT_MODES, RANGE_BANDS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 

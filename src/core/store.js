@@ -1,3 +1,7 @@
+/**
+ * Centralized client-side reactive state store for UI tabs, forms, modals, and
+ * cached Owlbear Rodeo scene metadata/items.
+ */
 import {
   ASTRAL_SUBTABS,
   COMBAT_SUBTABS,

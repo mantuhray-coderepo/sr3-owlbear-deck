@@ -1,3 +1,8 @@
+/**
+ * Token status bar and name label attachment engine.
+ * Renders stacked Physical (red) and Stun (orange) wound bars plus centered name
+ * labels beneath linked map tokens, auto-scaling with token size and visibility.
+ */
 import OBR, { buildShape, buildText } from 'https://esm.sh/@owlbear-rodeo/sdk@3.0.0';
 import { ATTACHMENT_METADATA_KEY } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 

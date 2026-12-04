@@ -1,3 +1,8 @@
+/**
+ * SR3 Initiative engine.
+ * Computes cross-plane wound/sustain penalties, Jumped-In Rigger VCR overrides,
+ * multi-pass score decay (-10 per Pass), and sorted turn order.
+ */
 import { getWoundModifier } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import { resolveLinkedHost } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';

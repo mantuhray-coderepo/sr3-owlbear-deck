@@ -1,3 +1,8 @@
+/**
+ * Roster tab UI: filterable scene entity list, expandable stat blocks, inline
+ * weapon ammo counters/reloads, and entity edit/delete actions.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   AMMO_TYPES,
   ENTITY_TYPES,
@@ -14,13 +19,6 @@ import {
 import { createDefaultEntity } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 export function renderRosterTab(container, state) {
   if (!state.sceneReady) {

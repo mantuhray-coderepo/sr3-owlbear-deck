@@ -1,3 +1,8 @@
+/**
+ * SR3 derived attributes & dice pool calculator.
+ * Computes Reaction, Initiative Dice, Armor Encumbrance, and consumable pools
+ * (Combat, Spell, Astral, Control, Hacking) with per-turn refresh.
+ */
 import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 
 export function computeDerivedStats(entity) {

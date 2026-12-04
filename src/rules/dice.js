@@ -1,3 +1,8 @@
+/**
+ * Cryptographically-backed SR3 dice roller (crypto.getRandomValues).
+ * Implements Rule of Six (exploding 6s), Rule of One (Critical Glitch),
+ * Success Tests, Open Tests, and non-exploding Initiative rolls.
+ */
 function rollSingleD6() {
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     const buf = new Uint32Array(1);
