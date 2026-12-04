@@ -6,6 +6,7 @@ import { renderCombatTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/ta
 import { renderDiceTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-dice.js';
 import { renderMatrixTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-matrix.js';
 import { renderAstralTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-astral.js';
+import { renderRiggingTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-rigging.js';
 import { renderDisplayTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-display.js';
 import { renderGmScreenTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-gm-screen.js';
 import { renderModals } from 'https://sr3-owlbear-deck.onrender.com/src/ui/modals.js';
@@ -30,7 +31,8 @@ function renderTabBar(container, state) {
     { id: TABS.COMBAT, label: 'Combat' },
     { id: TABS.DICE, label: 'Dice / Log' },
     { id: TABS.MATRIX, label: 'Matrix' },
-    { id: TABS.ASTRAL, label: 'Astral' }
+    { id: TABS.ASTRAL, label: 'Astral' },
+    { id: TABS.RIGGING, label: 'Rigging' }
   ];
 
   if (state.playerRole === 'GM') {
@@ -91,6 +93,8 @@ function renderApp(state) {
     renderMatrixTab(contentEl, state);
   } else if (state.activeTab === TABS.ASTRAL) {
     renderAstralTab(contentEl, state);
+  } else if (state.activeTab === TABS.RIGGING) {
+    renderRiggingTab(contentEl, state);
   } else if (state.activeTab === TABS.DISPLAY) {
     renderDisplayTab(contentEl, state);
   } else if (state.activeTab === TABS.GM_SCREEN) {

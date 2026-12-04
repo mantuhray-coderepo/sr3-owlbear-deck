@@ -376,6 +376,27 @@ export async function applyCrossPlaneDamage(targetId, track, boxes) {
       ? encounter.entities.find((e) => e.id === target.linkedHostId)
       : null;
 
+  // Jumped-in Rigger biofeedback: vehicle takes full physical damage, while Rigger takes floor(boxes / 2) Stun biofeedback
+  const isJumpedInVehicle =
+    Boolean(host) &&
+    target.type === ENTITY_TYPES.VEHICLE &&
+    (Number(host?.rigging?.vcrRating) || 0) > 0;
+
+  if (isJumpedInVehicle) {
+    await patchEntity(target.id, (curr) => ({
+      ...curr,
+      condition: applyConditionDamage(curr.condition, track, boxes)
+    }));
+    const biofeedbackStun = Math.floor(boxes / 2);
+    if (biofeedbackStun > 0) {
+      await patchEntity(host.id, (curr) => ({
+        ...curr,
+        condition: applyConditionDamage(curr.condition, 'stun', biofeedbackStun)
+      }));
+    }
+    return;
+  }
+
   const shouldRouteToHost =
     Boolean(host) &&
     (track === 'physical' || track === 'stun') &&

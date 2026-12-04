@@ -1,6 +1,7 @@
 import { getWoundModifier } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import { resolveLinkedHost } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
+import { ENTITY_TYPES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 
 export function createEmptyActionEconomy() {
   return {
@@ -56,7 +57,15 @@ export function getInitiativePenalty(entity, allEntities = []) {
 }
 
 export function getInitiativeProfile(entity, allEntities = []) {
-  const derived = computeDerivedStats(entity);
+  const host = resolveLinkedHost(entity, allEntities);
+  const isJumpedInVehicle =
+    entity?.type === ENTITY_TYPES.VEHICLE &&
+    Boolean(host) &&
+    (Number(host?.rigging?.vcrRating) || 0) > 0;
+
+  const derived = isJumpedInVehicle
+    ? computeDerivedStats(host)
+    : computeDerivedStats(entity);
   const modInfo = getInitiativePenalty(entity, allEntities);
 
   const base = Number(derived.reaction) || 1;

@@ -12,6 +12,7 @@ export const TABS = {
   DICE: 'dice',
   MATRIX: 'matrix',
   ASTRAL: 'astral',
+  RIGGING: 'rigging',
   DISPLAY: 'display',
   GM_SCREEN: 'gm_screen'
 };
@@ -31,6 +32,10 @@ export const ASTRAL_SUBTABS = {
 export const MATRIX_SUBTABS = {
   OPERATIONS: 'operations',
   CYBERCOMBAT: 'cybercombat'
+};
+export const RIGGING_SUBTABS = {
+  OPERATIONS: 'operations',
+  GUNNERY_RAM: 'gunnery_ram'
 };
 
 export const ROLL_ENGINES = {

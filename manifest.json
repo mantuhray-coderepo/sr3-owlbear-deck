@@ -1,9 +1,9 @@
 {
   "name": "SR3 Tactical",
-  "version": "1.2.0",
+  "version": "1.2.7",
   "manifest_version": 1,
-  "author": "SR3 Tactical",
-  "description": "Shadowrun 3rd Edition Tactical Tracker",
+  "author": "Mantuhray",
+  "description": "Shadowrun 3rd Edition Tactical Tracker.",
   "icon": "https://sr3-owlbear-deck.onrender.com/icon.svg",
   "action": {
     "title": "SR3 Tactical",
