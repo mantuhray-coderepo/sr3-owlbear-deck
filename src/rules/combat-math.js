@@ -371,3 +371,66 @@ export function calculateDamageAndSoak({
     boxesToApply
   };
 }
+
+const SCATTER_DIRECTIONS = [
+  '12 o’clock (Forward / Overshoot)',
+  '2 o’clock (Forward-Right)',
+  '4 o’clock (Back-Right)',
+  '6 o’clock (Short / Back)',
+  '8 o’clock (Back-Left)',
+  '10 o’clock (Forward-Left)'
+];
+
+export function calculateExplosiveScatter(scatterSum = 0, throwSuccesses = 0, dirDie = 1) {
+  const distanceMeters = Math.max(0, (Number(scatterSum) || 0) - (Number(throwSuccesses) || 0));
+  const dirIndex = Math.max(0, Math.min(5, (Number(dirDie) || 1) - 1));
+  return {
+    distanceMeters,
+    onTarget: distanceMeters === 0,
+    directionLabel: distanceMeters === 0 ? 'Direct Hit (0m Scatter)' : SCATTER_DIRECTIONS[dirIndex]
+  };
+}
+
+export function calculateBlastTargetDamage({
+  defender,
+  baseDamageCode = '10S',
+  damageType = 'physical',
+  falloffPerMeter = 1,
+  distanceMeters = 0,
+  soakSuccesses = 0
+}) {
+  const parsed = parseDamageCode(baseDamageCode);
+  const dist = Math.max(0, Number(distanceMeters) || 0);
+  const falloff = Math.max(1, Number(falloffPerMeter) || 1);
+  const adjustedPower = parsed.power - dist * falloff;
+
+  if (adjustedPower < 2) {
+    return {
+      outOfBlast: true,
+      adjustedPower: Math.max(0, adjustedPower),
+      damageCodeLabel: 'Out of Blast (Power < 2)',
+      resistanceTn: 2,
+      defenderBody: Number(defender?.attributes?.body) || Number(defender?.vehicle?.body) || 1,
+      finalLevelLabel: 'No Damage',
+      finalDamageType: damageType,
+      boxesToApply: 0
+    };
+  }
+
+  const soak = calculateDamageAndSoak({
+    defender,
+    attackType: 'ranged',
+    modifiedPower: adjustedPower,
+    modifiedLevelIndex: parsed.levelIndex,
+    baseDamageType: damageType,
+    netAttackSuccesses: 1,
+    soakSuccesses
+  });
+
+  return {
+    ...soak,
+    outOfBlast: false,
+    adjustedPower,
+    damageCodeLabel: `${adjustedPower}${parsed.level}`
+  };
+}

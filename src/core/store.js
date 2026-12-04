@@ -75,6 +75,21 @@ const state = {
     soakResult: null,
     damageApplied: false
   },
+  explosivesForm: {
+    attackerId: '',
+    primaryTargetId: '',
+    presetId: 'he_grenade',
+    damageCode: '10S',
+    damageType: 'physical',
+    falloffPerMeter: 1,
+    skillRating: 5,
+    combatPoolSpend: 2,
+    rangeBand: 'medium',
+    scatterDice: 2,
+    throwResult: null,
+    scatterResult: null,
+    aoeTargets: []
+  },
   sorceryForm: {
     spellName: 'Mana Bolt',
     category: 'combat',

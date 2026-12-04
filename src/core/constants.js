@@ -20,6 +20,7 @@ export const TABS = {
 export const COMBAT_SUBTABS = {
   INITIATIVE: 'initiative',
   RESOLVER: 'resolver',
+  EXPLOSIVES: 'explosives',
   MODIFIERS: 'modifiers'
 };
 
@@ -188,4 +189,13 @@ export const RELOAD_METHODS = [
   { id: 'clip', label: 'Clip / Magazine (Simple Action)' },
   { id: 'cylinder', label: 'Cylinder / Internal (Complex Action)' },
   { id: 'belt', label: 'Belt-Fed / Drum (Complex Action)' }
+];
+
+export const EXPLOSIVE_PRESETS = [
+  { id: 'he_grenade', label: 'Offensive HE Grenade (10S, -1/m)', damageCode: '10S', damageType: 'physical', falloff: 1, vfxElement: 'feu', vfxStyle: 'explosion', radiusCells: 3 },
+  { id: 'frag_grenade', label: 'Defensive Frag Grenade (12S, -2/m)', damageCode: '12S', damageType: 'physical', falloff: 2, vfxElement: 'feu', vfxStyle: 'explosion', radiusCells: 2.5 },
+  { id: 'concussion', label: 'Concussion Grenade (8S Stun, -1/m)', damageCode: '8S', damageType: 'stun', falloff: 1, vfxElement: 'tonnerre', vfxStyle: 'explosion', radiusCells: 3 },
+  { id: 'flashbang', label: 'Flash-Bang Grenade (6S Stun, -1/m)', damageCode: '6S', damageType: 'stun', falloff: 1, vfxElement: 'lumiere', vfxStyle: 'explosion', radiusCells: 3.5 },
+  { id: 'smoke', label: 'Thermal Smoke Grenade (0 Dmg, Cloud)', damageCode: '0L', damageType: 'stun', falloff: 1, vfxElement: 'tenebres', vfxStyle: 'nuage', radiusCells: 4 },
+  { id: 'rocket_he', label: 'HE Rocket / Missile (14D, -1/m)', damageCode: '14D', damageType: 'physical', falloff: 1, vfxElement: 'feu', vfxStyle: 'explosion', radiusCells: 4.5 }
 ];
