@@ -1,3 +1,8 @@
+/**
+ * SR3 Matrix & Cybercombat rules engine.
+ * Computes Deck/IC profiles, Host subsystem operation TNs, Security Tally gains,
+ * and White/Gray/Black IC damage & resistance (blocking Hacking Pool vs biofeedback).
+ */
 import { ALERT_STATES, ENTITY_TYPES, MATRIX_OPERATIONS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getWoundModifier } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 

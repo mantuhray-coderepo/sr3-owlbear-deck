@@ -1,13 +1,11 @@
+/**
+ * Top status bar component displaying user role, active dice engine (3D/RNG),
+ * Spellcast FX toggle state, and current Combat Turn/Pass.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import { ROLL_ENGINES } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getEncounterState } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 export function renderHeader(container, state) {
   const encounter = getEncounterState(state);

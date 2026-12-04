@@ -1,3 +1,8 @@
+/**
+ * Root UI controller and tab router.
+ * Subscribes to the central store and throttles map-item re-renders using a
+ * lightweight token metadata signature.
+ */
 import { ITEM_METADATA_KEY, TABS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getState, setState, subscribe } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import { renderHeader } from 'https://sr3-owlbear-deck.onrender.com/src/ui/header.js';
@@ -15,11 +20,18 @@ let lastItemsRef = null;
 let lastTokenMetaSignature = '';
 let lastModalRef = null;
 
+/**
+ * Computes a lightweight signature of linked token visibility and key state
+ * without calling JSON.stringify on every map drag frame.
+ */
 function computeTokenMetaSignature(items) {
   const parts = [];
   for (const item of items) {
-    if (item.metadata?.[ITEM_METADATA_KEY]) {
-      parts.push(`${item.id}:${item.visible !== false ? 1 : 0}:${JSON.stringify(item.metadata[ITEM_METADATA_KEY])}`);
+    const meta = item.metadata?.[ITEM_METADATA_KEY];
+    if (meta) {
+      parts.push(
+        `${item.id}:${item.visible !== false ? 1 : 0}:${meta.name || ''}:${meta.inInitiative ? 1 : 0}:${meta.condition?.physical || 0}:${meta.condition?.stun || 0}`
+      );
     }
   }
   return parts.join('|');

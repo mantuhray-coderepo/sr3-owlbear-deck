@@ -1,3 +1,8 @@
+/**
+ * Matrix tab UI: Host Security Tally & Alerts, Jack In / Jack Out persona spawning,
+ * Dump Shock resistance, System Operations, and Cybercombat vs White/Gray/Black IC.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   ALERT_STATES,
   ENTITY_TYPES,
@@ -26,13 +31,6 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/matrix.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function getMatrixEntities(entities) {
   return entities.filter(

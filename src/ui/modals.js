@@ -1,3 +1,8 @@
+/**
+ * Modal dialog renderer for creating/editing SR3 entities (attributes, weapons,
+ * reflex enhancements, token/meat-body links) and JSON encounter import/export.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   AMMO_TYPES,
   ENHANCEMENT_SOURCES,
@@ -21,13 +26,6 @@ import {
   parseImportedJSON
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function getCharacterTokens(items, currentTokenId) {
   return items.filter(

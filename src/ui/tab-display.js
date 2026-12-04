@@ -1,3 +1,8 @@
+/**
+ * GM-only Display & Storage tab UI: live metadata byte usage meter, Spellcast FX
+ * toggle, and token wound-bar/name attachment configuration.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   ATTACHMENT_METADATA_KEY,
   ITEM_METADATA_KEY,
@@ -12,13 +17,6 @@ import {
   updateDisplayConfig
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function getUtf8ByteLength(obj) {
   try {

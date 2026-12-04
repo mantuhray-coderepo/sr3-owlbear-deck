@@ -1,3 +1,7 @@
+/**
+ * SR3 Condition Monitor rules: wound penalty thresholds (+1/+2/+3/Incapacitated)
+ * and damage application with Stun-to-Physical spillover and Physical Overflow.
+ */
 export function getWoundModifier(boxes) {
   const n = Number(boxes) || 0;
   if (n >= 10) return null;

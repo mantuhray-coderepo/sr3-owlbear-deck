@@ -1,3 +1,8 @@
+/**
+ * SR3 situational modifier engine.
+ * Resolves cross-plane linkedHostId lookups, lighting/weather vs vision modes
+ * (Normal, Low-Light, Thermographic), movement, recoil, smartlink, and Background Count.
+ */
 import {
   LIGHTING_LEVELS,
   MOVEMENT_MODES,

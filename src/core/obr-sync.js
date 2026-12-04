@@ -1,3 +1,9 @@
+/**
+ * Owlbear Rodeo SDK synchronization layer.
+ * Manages scene metadata reads/writes, role-based access control, token syncing,
+ * cross-plane damage routing, planar manifestation spawning, initiative turns,
+ * and right-click token context menus.
+ */
 import OBR from 'https://esm.sh/@owlbear-rodeo/sdk@3.0.0';
 import {
   ATTACHMENT_METADATA_KEY,
@@ -108,10 +114,13 @@ export async function updateMatrixHost(patch) {
 
   const encounter = getEncounterState(state);
   const safePatch = isGM(state)
-    ? patch
+    ? { ...patch }
     : { securityTally: patch.securityTally };
 
   if (!isGM(state) && typeof safePatch.securityTally !== 'number') return;
+  if ('securityTally' in safePatch) {
+    safePatch.securityTally = Math.max(0, Math.min(100, Math.floor(Number(safePatch.securityTally) || 0)));
+  }
 
   await OBR.scene.setMetadata({
     [SCENE_METADATA_KEY]: serializeEncounterPayload({
@@ -382,18 +391,43 @@ export async function applyCrossPlaneDamage(targetId, track, boxes) {
     target.type === ENTITY_TYPES.VEHICLE &&
     (Number(host?.rigging?.vcrRating) || 0) > 0;
 
+  // Batched single-write update for Jumped-In Vehicle + Rigger Stun biofeedback
   if (isJumpedInVehicle) {
-    await patchEntity(target.id, (curr) => ({
-      ...curr,
-      condition: applyConditionDamage(curr.condition, track, boxes)
-    }));
     const biofeedbackStun = Math.floor(boxes / 2);
-    if (biofeedbackStun > 0) {
-      await patchEntity(host.id, (curr) => ({
-        ...curr,
-        condition: applyConditionDamage(curr.condition, 'stun', biofeedbackStun)
-      }));
-    }
+    const updatedTokens = [];
+    const nextEntities = encounter.entities.map((ent) => {
+      if (ent.id === target.id) {
+        const nextVeh = {
+          ...ent,
+          condition: applyConditionDamage(ent.condition, track, boxes)
+        };
+        const derived = computeDerivedStats(nextVeh);
+        nextVeh.derived = derived;
+        nextVeh.pools = derived.pools;
+        updatedTokens.push(nextVeh);
+        return nextVeh;
+      }
+      if (ent.id === host.id && biofeedbackStun > 0) {
+        const nextHost = {
+          ...ent,
+          condition: applyConditionDamage(ent.condition, 'stun', biofeedbackStun)
+        };
+        const derived = computeDerivedStats(nextHost);
+        nextHost.derived = derived;
+        nextHost.pools = derived.pools;
+        updatedTokens.push(nextHost);
+        return nextHost;
+      }
+      return ent;
+    });
+
+    await OBR.scene.setMetadata({
+      [SCENE_METADATA_KEY]: serializeEncounterPayload({
+        ...encounter,
+        entities: nextEntities
+      })
+    });
+    await syncTokensFromEntities(updatedTokens);
     return;
   }
 

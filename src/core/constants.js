@@ -1,3 +1,7 @@
+/**
+ * Global constants, metadata keys, tab identifiers, and SR3 rules lookup tables
+ * (visibility, weather, firing modes, ammo presets, explosives, magic, and Matrix).
+ */
 export const EXTENSION_ID = 'com.sr3-tactical.deck';
 export const SCENE_METADATA_KEY = `${EXTENSION_ID}/encounter`;
 export const ROLL_LOG_METADATA_KEY = `${EXTENSION_ID}/roll-log`;

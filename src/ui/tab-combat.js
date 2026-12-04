@@ -1,3 +1,8 @@
+/**
+ * Combat tab UI: Initiative tracker, Resolve Attack (ranged/melee/ammo/immunity),
+ * Explosives / AoE (scatter + multi-target soak), and Modifiers & Pools.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   AMMO_TYPES,
   COMBAT_SUBTABS,
@@ -36,6 +41,7 @@ import {
   getInitiativePenalty
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
 import { applyConditionDamage } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
+import { rollSR3Die } from 'https://sr3-owlbear-deck.onrender.com/src/rules/dice.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import {
@@ -54,13 +60,6 @@ import {
   triggerExplosionVfx
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/spellcast-fx.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function renderConsumablePoolsStrip(entity, canControl) {
   const derived = computeDerivedStats(entity);
@@ -121,7 +120,7 @@ function renderInitiativeSubTab(container, state) {
             const actions = c.actions || createEmptyActionEconomy();
             const simpleDisabled = actions.complex || !canControl;
             const complexDisabled = actions.simple1 || actions.simple2 || !canControl;
-            const mods = getCombatantModifierBreakdown(c, encounter.environment);
+            const mods = getCombatantModifierBreakdown(c, encounter.environment, allEntities);
 
             const modBadges = [];
             if (c._eff.incapacitated) {
@@ -1088,16 +1087,27 @@ function renderResolverSubTab(container, state) {
     const pool = Math.min(maxAttackerPool, Math.max(0, Number(container.querySelector('#res-atk-pool')?.value) || 0));
     const totalDice = skill + pool;
 
-    if (pool > 0) {
-      await adjustCombatantPool(attacker.id, 'combat', -pool);
-    }
+    // Batch Combat Pool deduction, recoil accumulation, and ammo expenditure into a single scene metadata write
+    const roundsSpent = res.attackType === 'ranged' ? atkParams.modeAdj.roundsFired || 0 : 0;
+    const recoilGain = res.attackType === 'ranged' ? atkParams.modeAdj.recoilAdded || 0 : 0;
+    if (pool > 0 || recoilGain > 0 || (selectedWeapon && roundsSpent > 0)) {
+      await patchEntity(attacker.id, (curr) => {
+        const derived = computeDerivedStats(curr);
+        const combatPool = derived.pools?.combat;
+        const nextPools =
+          pool > 0 && combatPool
+            ? {
+                ...derived.pools,
+                combat: {
+                  current: Math.max(0, (Number(combatPool.current) || 0) - pool),
+                  max: combatPool.max
+                }
+              }
+            : curr.pools;
 
-    if (res.attackType === 'ranged') {
-      const roundsSpent = atkParams.modeAdj.roundsFired || 0;
-      const recoilGain = atkParams.modeAdj.recoilAdded || 0;
-      if (recoilGain > 0 || (selectedWeapon && roundsSpent > 0)) {
-        await patchEntity(attacker.id, (curr) => ({
+        return {
           ...curr,
+          pools: nextPools,
           recoil: (Number(curr.recoil) || 0) + recoilGain,
           ...(selectedWeapon && roundsSpent > 0
             ? {
@@ -1108,8 +1118,8 @@ function renderResolverSubTab(container, state) {
                 )
               }
             : {})
-        }));
-      }
+        };
+      });
     }
 
     const result = await executeSR3Roll({
@@ -1216,10 +1226,8 @@ function renderResolverSubTab(container, state) {
     if (res.damageApplied || soakCalc.boxesToApply <= 0) return;
     const track = soakCalc.finalDamageType === 'stun' ? 'stun' : 'physical';
 
-    await patchEntity(defender.id, (curr) => ({
-      ...curr,
-      condition: applyConditionDamage(curr.condition, track, soakCalc.boxesToApply)
-    }));
+    // Routes damage across planar boundaries (e.g. Rigger biofeedback, Astral/Matrix meat-body link)
+    await applyCrossPlaneDamage(defender.id, track, soakCalc.boxesToApply);
 
     updateRes({ damageApplied: true });
   });
@@ -1245,8 +1253,8 @@ function renderModifiersSubTab(container, state) {
   const canControl =
     selectedEntity && (isGM || (selectedEntity.ownerId && selectedEntity.ownerId === state.playerId));
 
-  const mods = selectedEntity ? getCombatantModifierBreakdown(selectedEntity, env) : null;
-  const initPen = selectedEntity ? getInitiativePenalty(selectedEntity) : null;
+  const mods = selectedEntity ? getCombatantModifierBreakdown(selectedEntity, env, allEntities) : null;
+  const initPen = selectedEntity ? getInitiativePenalty(selectedEntity, allEntities) : null;
   const enhancements = Array.isArray(selectedEntity?.enhancements) ? selectedEntity.enhancements : [];
   const physBoxes = Number(selectedEntity?.condition?.physical) || 0;
   const stunBoxes = Number(selectedEntity?.condition?.stun) || 0;
@@ -1917,7 +1925,7 @@ function renderExplosivesSubTab(container, state) {
       suppressLog: true
     });
 
-    const dirDie = Math.floor(Math.random() * 6) + 1;
+    const dirDie = rollSR3Die(false);
     const scatterInfo = calculateExplosiveScatter(scatterRoll.sumTotal, throwRes.successes, dirDie);
 
     await triggerExplosionVfx({

@@ -1,12 +1,9 @@
+/**
+ * Searchable SR3 quick-reference GM Screen / Player Reference tables.
+ */
+import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 const GM_SECTIONS = [
   {
