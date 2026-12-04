@@ -37,13 +37,13 @@ floor$ automatic hardened armor soak successes when penetrated. Casper is not fr
   * **Spellcast FX:** Automatically fires gunshots, bursts, melee slashes, or explosions on the map. Again, this is an integration. You need the super awesome extension installed to make this integration work.
 * **Explosives / AoE Sub-Tab:**
   * Presets for HE, Frag, Concussion, Flash-Bang, Thermal Smoke, and HE Rockets.
-  * Rolls throw/launch tests, calculates **Scatter Distance** (`xD6 − successes`) and **Clock-Face Direction**, fires an explosion/cloud VFX on the map, and resolves **multi-target blast falloff** (`Power − Distance × Falloff`) and soak per target.
+  * Rolls throw/launch tests, calculates **Scatter Distance** (`xD6 − successes`) and **Clock-Face Direction**, fires an explosion/cloud VFX on the map, and resolves **multi-target blast falloff** (`Power − Distance × Falloff`) and soak per target. IF VFX is enabled the explosion effect centers on the target regardless of the computed scatter. The GM can decide who was in range of the boom-boom before resolving that damage.
 * **Modifiers & Pools Sub-Tab:**
   * GM-controlled **Global Scene Environment** (Lighting, Weather, Astral Background Count).
-  * Interactive 10-box **Physical** and **Stun** Condition Monitors (with automatic Stun-to-Physical spillover and Physical Overflow tracking), persistent modifiers, and quick enhancement toggles.
+  * Interactive 10-box **Physical** and **Stun** Condition Monitors (with automatic Stun-to-Physical spillover and Physical Overflow tracking), persistent modifiers, and quick enhancement toggles.You can find the bars for your enters under the combat tab under modifiers and manually toggle the adjustments you pulled the trigger too many times by accident. If you toggled the bars on the display panel, they fill up, they don't count down. 
 
 ### 3. Dice / Log Tab
-* Switch between **Text Console** (`crypto.getRandomValues`) and **Dice+ 3D**.
+* Switch between **Text Console** and **Dice+ 3D**.
 * Supports **Success Tests** (with Rule of Six exploding 6s and Rule of One Critical Glitches), **Open Tests**, and **Initiative** rolls.
 * Displays a shared scene **Roll Log** (capped at 50 entries to keep scene metadata lightweight).
 
@@ -64,3 +64,5 @@ floor$ automatic hardened armor soak successes when penetrated. Casper is not fr
 ### 7. Display Tab (GM Only) & GM Screen / Reference Tab
 * **Display Tab:** Monitor live scene/token metadata byte usage, toggle **Spellcast FX**, and configure stacked Physical (red) / Stun (orange) wound bars and centered name labels beneath linked map tokens.
 * **GM Screen / Reference Tab:** Searchable SR3 quick-reference tables for formulas, TNs, defaulting, combat modifiers, visibility, magic, Matrix, and vehicles.
+
+### 8. This app was created for personal use. If you chanced upon this repo and decided to use it, know that it is not officially supported by OBR. There isn't any official support for anything not officially supported. Use at your own risk. I did as much bounds checking, XSS testing and input validation as I could, but the Matrix is a dangerous place Chummer. Move with caution and have fun. --- mantuhray
