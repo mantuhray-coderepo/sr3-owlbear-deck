@@ -1,7 +1,9 @@
 import {
+  AMMO_TYPES,
   ENHANCEMENT_SOURCES,
   ENTITY_TYPES,
   MOVEMENT_MODES,
+  RELOAD_METHODS,
   VISION_MODES
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
@@ -53,6 +55,44 @@ export function createEnhancement({
   };
 }
 
+export function createWeapon({
+  id = '',
+  name = 'Ares Predator II',
+  damageCode = '9M',
+  damageType = 'physical',
+  firingMode = 'sa',
+  recoilComp = 0,
+  ammoType = 'regular',
+  ammoMax = 15,
+  ammoCurrent = null,
+  reloadMethod = 'clip'
+} = {}) {
+  const validModes = ['ss', 'sa', 'bf', 'fa', 'melee'];
+  const cleanMode = validModes.includes(firingMode) ? firingMode : 'sa';
+  const validAmmo = AMMO_TYPES.some((a) => a.id === ammoType) ? ammoType : 'regular';
+  const validReload = RELOAD_METHODS.some((r) => r.id === reloadMethod) ? reloadMethod : 'clip';
+  const maxRds = cleanMode === 'melee' ? 0 : Math.max(0, Math.min(2000, Number(ammoMax) || 15));
+  const curRds =
+    cleanMode === 'melee'
+      ? 0
+      : ammoCurrent === null || ammoCurrent === undefined
+        ? maxRds
+        : Math.max(0, Math.min(maxRds, Number(ammoCurrent) || 0));
+
+  return {
+    id: sanitizeId(id, `wpn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+    name: sanitizeString(name, 80) || 'Weapon',
+    damageCode: sanitizeString(damageCode, 16).toUpperCase() || '9M',
+    damageType: damageType === 'stun' ? 'stun' : 'physical',
+    firingMode: cleanMode,
+    recoilComp: Math.max(0, Math.min(20, Number(recoilComp) || 0)),
+    ammoType: validAmmo,
+    ammoMax: maxRds,
+    ammoCurrent: curRds,
+    reloadMethod: validReload
+  };
+}
+
 export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
   const id = `sr3_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -70,6 +110,7 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     initiativeScore: 0,
     rolledPenalty: 0,
     enhancements: [],
+    weapons: [],
     vision: VISION_MODES.NORMAL,
     movement: MOVEMENT_MODES.STATIONARY,
     recoil: 0,
@@ -204,6 +245,9 @@ export function normalizeImportedEntity(raw) {
       : [],
     enhancements: Array.isArray(raw.enhancements)
       ? raw.enhancements.slice(0, 20).map((e) => createEnhancement(e))
+      : [],
+    weapons: Array.isArray(raw.weapons)
+      ? raw.weapons.slice(0, 20).map((w) => createWeapon(w))
       : [],
     actions: {
       free: Boolean(raw.actions?.free),

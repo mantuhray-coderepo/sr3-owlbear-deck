@@ -1,4 +1,5 @@
 import {
+  AMMO_TYPES,
   ENTITY_TYPES,
   ENTITY_TYPE_LABELS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
@@ -78,6 +79,7 @@ export function renderRosterTab(container, state) {
               const derived = computeDerivedStats(entity);
               const linkedToken = entity.tokenId ? itemsById.get(entity.tokenId) : null;
               const linkedHost = entity.linkedHostId ? entitiesById.get(entity.linkedHostId) : null;
+              const weapons = Array.isArray(entity.weapons) ? entity.weapons : [];
 
               const phys = Number(entity.condition?.physical) || 0;
               const stun = Number(entity.condition?.stun) || 0;
@@ -145,6 +147,50 @@ export function renderRosterTab(container, state) {
                           : ''
                       }
 
+                      ${
+                        weapons.length > 0
+                          ? `
+                        <div style="margin-bottom: 6px;">
+                          ${weapons
+                            .map((wpn) => {
+                              const isMelee = wpn.firingMode === 'melee';
+                              const ammoObj = AMMO_TYPES.find((a) => a.id === wpn.ammoType) || AMMO_TYPES[0];
+                              const empty = !isMelee && wpn.ammoCurrent <= 0;
+                              return `
+                                <div class="enh-row" style="padding: 4px 6px; margin-bottom: 3px;">
+                                  <span style="font-size: 11px;">
+                                    <strong>${escapeHtml(wpn.name)}</strong>
+                                    <span class="badge" style="margin-left: 4px; color: var(--accent-amber);">${escapeHtml(wpn.damageCode)}</span>
+                                    ${
+                                      !isMelee
+                                        ? `<span class="badge" style="margin-left: 4px; color: ${empty ? 'var(--accent-secondary)' : 'var(--accent-primary)'};">
+                                            ${wpn.ammoCurrent}/${wpn.ammoMax} ${escapeHtml(ammoObj.label.split(' ')[0])}
+                                           </span>`
+                                        : ''
+                                    }
+                                  </span>
+                                  ${
+                                    !isMelee && canEdit
+                                      ? `<div style="display: flex; gap: 3px; align-items: center;">
+                                          <button type="button" class="pool-mini-btn" data-wpn-ent="${escapeHtml(entity.id)}" data-wpn-id="${escapeHtml(wpn.id)}" data-wpn-delta="-1" ${wpn.ammoCurrent <= 0 ? 'disabled' : ''}>-</button>
+                                          <button type="button" class="pool-mini-btn" data-wpn-ent="${escapeHtml(entity.id)}" data-wpn-id="${escapeHtml(wpn.id)}" data-wpn-delta="1" ${wpn.ammoCurrent >= wpn.ammoMax ? 'disabled' : ''}>+</button>
+                                          ${
+                                            wpn.ammoCurrent < wpn.ammoMax
+                                              ? `<button type="button" class="btn btn-sm" data-wpn-reload-ent="${escapeHtml(entity.id)}" data-wpn-reload-id="${escapeHtml(wpn.id)}">Reload</button>`
+                                              : ''
+                                          }
+                                         </div>`
+                                      : ''
+                                  }
+                                </div>
+                              `;
+                            })
+                            .join('')}
+                        </div>
+                      `
+                          : ''
+                      }
+
                       ${entity.skills ? `<p style="font-size: 11px; margin-bottom: 4px;"><strong>Skills:</strong> ${escapeHtml(entity.skills)}</p>` : ''}
                       ${entity.powersOrSpells ? `<p style="font-size: 11px; margin-bottom: 4px;"><strong>Powers/Gear:</strong> ${escapeHtml(entity.powersOrSpells)}</p>` : ''}
                       ${entity.notes ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">${escapeHtml(entity.notes)}</p>` : ''}
@@ -197,6 +243,37 @@ export function renderRosterTab(container, state) {
       e.stopPropagation();
       const id = btn.dataset.toggleInit;
       await patchEntity(id, (curr) => ({ ...curr, inInitiative: !curr.inInitiative }));
+    });
+  });
+
+  container.querySelectorAll('[data-wpn-ent]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const entId = btn.dataset.wpnEnt;
+      const wpnId = btn.dataset.wpnId;
+      const delta = Number(btn.dataset.wpnDelta);
+      await patchEntity(entId, (curr) => ({
+        ...curr,
+        weapons: (curr.weapons || []).map((w) =>
+          w.id === wpnId
+            ? { ...w, ammoCurrent: Math.max(0, Math.min(w.ammoMax, (Number(w.ammoCurrent) || 0) + delta)) }
+            : w
+        )
+      }));
+    });
+  });
+
+  container.querySelectorAll('[data-wpn-reload-ent]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const entId = btn.dataset.wpnReloadEnt;
+      const wpnId = btn.dataset.wpnReloadId;
+      await patchEntity(entId, (curr) => ({
+        ...curr,
+        weapons: (curr.weapons || []).map((w) =>
+          w.id === wpnId ? { ...w, ammoCurrent: w.ammoMax } : w
+        )
+      }));
     });
   });
 

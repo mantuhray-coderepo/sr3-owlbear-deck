@@ -169,3 +169,18 @@ export const MATRIX_OPERATIONS = [
   { id: 'crash_program', label: 'Crash Program / IC', subsystem: 'control', baseTnMod: 2, stealth: false },
   { id: 'graceful_logoff', label: 'Graceful Logoff', subsystem: 'access', baseTnMod: -2, stealth: true }
 ];
+
+export const AMMO_TYPES = [
+  { id: 'regular', label: 'Regular', powerMod: 0, levelMod: 0, armorMod: 0, forceStun: false },
+  { id: 'apds', label: 'APDS (-2 Armor)', powerMod: 0, levelMod: 0, armorMod: -2, forceStun: false },
+  { id: 'explosive', label: 'Explosive (+1 Power)', powerMod: 1, levelMod: 0, armorMod: 0, forceStun: false },
+  { id: 'flechette', label: 'Flechette (+1 Lvl / +2 Armor)', powerMod: 0, levelMod: 1, armorMod: 2, forceStun: false },
+  { id: 'gel', label: 'Gel (-1 Power, Stun, +2 Armor)', powerMod: -1, levelMod: 0, armorMod: 2, forceStun: true },
+  { id: 'tracer', label: 'Tracer (-1 Recoil on BF/FA)', powerMod: 0, levelMod: 0, armorMod: 0, forceStun: false }
+];
+
+export const RELOAD_METHODS = [
+  { id: 'clip', label: 'Clip / Magazine (Simple Action)' },
+  { id: 'cylinder', label: 'Cylinder / Internal (Complex Action)' },
+  { id: 'belt', label: 'Belt-Fed / Drum (Complex Action)' }
+];

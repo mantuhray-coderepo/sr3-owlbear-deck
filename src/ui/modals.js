@@ -1,8 +1,11 @@
 import {
+  AMMO_TYPES,
   ENHANCEMENT_SOURCES,
   ENHANCEMENT_SOURCE_LABELS,
   ENTITY_TYPES,
-  ENTITY_TYPE_LABELS
+  ENTITY_TYPE_LABELS,
+  FIRING_MODES,
+  RELOAD_METHODS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
 import {
@@ -13,6 +16,7 @@ import {
 import {
   createDefaultEntity,
   createEnhancement,
+  createWeapon,
   exportEncounterJSON,
   parseImportedJSON
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
@@ -31,6 +35,94 @@ function getCharacterTokens(items, currentTokenId) {
       (item.layer === 'CHARACTER' || item.layer === 'MOUNT' || item.id === currentTokenId) &&
       !item.metadata?.['com.sr3-tactical.deck/attachment']
   );
+}
+
+function renderWeaponsEditor(weapons) {
+  const list = Array.isArray(weapons) ? weapons : [];
+  return `
+    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+      <label style="display: block; font-size: 11px; color: var(--accent-primary); font-weight: 700; margin-bottom: 6px;">
+        WEAPONS &amp; AMMUNITION LOADOUT (Auto-Tracked in Combat)
+      </label>
+
+      <div id="modal-wpn-list">
+        ${
+          list.length === 0
+            ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">No saved weapons configured. Add weapons below for automatic ammo tracking.</p>`
+            : list
+                .map((wpn, idx) => {
+                  const isMelee = wpn.firingMode === 'melee';
+                  const ammoObj = AMMO_TYPES.find((a) => a.id === wpn.ammoType) || AMMO_TYPES[0];
+                  return `
+                    <div class="enh-row" data-wpn-idx="${idx}" style="flex-wrap: wrap; gap: 6px;">
+                      <div>
+                        <strong>${escapeHtml(wpn.name)}</strong>
+                        <span class="badge" style="margin-left: 4px; color: var(--accent-amber);">${escapeHtml(wpn.damageCode)}</span>
+                        <span class="badge" style="margin-left: 4px;">${isMelee ? 'Melee' : wpn.firingMode.toUpperCase()}</span>
+                        ${
+                          !isMelee
+                            ? `<span class="badge" style="margin-left: 4px; color: var(--accent-primary);">${wpn.ammoCurrent}/${wpn.ammoMax} ${escapeHtml(ammoObj.label.split(' ')[0])}</span>`
+                            : ''
+                        }
+                      </div>
+                      <div style="display: flex; gap: 4px;">
+                        ${
+                          !isMelee && wpn.ammoCurrent < wpn.ammoMax
+                            ? `<button type="button" class="btn btn-sm wpn-reload-btn">Reload</button>`
+                            : ''
+                        }
+                        <button type="button" class="btn btn-sm btn-danger wpn-remove-btn">✕</button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')
+        }
+      </div>
+
+      <div class="form-row" style="margin-top: 6px;">
+        <div class="form-group" style="flex: 2;">
+          <label>Weapon Name</label>
+          <input type="text" class="form-control" id="new-wpn-name" placeholder="e.g. Ares Predator II" />
+        </div>
+        <div class="form-group">
+          <label>Damage</label>
+          <input type="text" class="form-control" id="new-wpn-dmg" value="9M" />
+        </div>
+        <div class="form-group">
+          <label>Mode</label>
+          <select class="form-control" id="new-wpn-mode">
+            ${FIRING_MODES.map((m) => `<option value="${m.id}" ${m.id === 'sa' ? 'selected' : ''}>${m.id.toUpperCase()}</option>`).join('')}
+            <option value="melee">MELEE</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row" style="align-items: end; margin-bottom: 0;">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Ammo Type</label>
+          <select class="form-control" id="new-wpn-ammo">
+            ${AMMO_TYPES.map((a) => `<option value="${a.id}">${a.label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0; max-width: 72px;">
+          <label>Clip Max</label>
+          <input type="number" min="0" max="1000" class="form-control" id="new-wpn-max" value="15" />
+        </div>
+        <div class="form-group" style="margin-bottom: 0; max-width: 64px;">
+          <label>RC</label>
+          <input type="number" min="0" max="10" class="form-control" id="new-wpn-rc" value="0" />
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Reload</label>
+          <select class="form-control" id="new-wpn-reload">
+            ${RELOAD_METHODS.map((r) => `<option value="${r.id}">${r.id === 'clip' ? 'Clip (Simple)' : r.id === 'cylinder' ? 'Cyl (Complex)' : 'Belt (Complex)'}</option>`).join('')}
+          </select>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-add-wpn">+ Add</button>
+      </div>
+    </div>
+  `;
 }
 
 function renderEnhancementsEditor(enhancements) {
@@ -116,6 +208,7 @@ function renderEntityTypeFields(entity) {
         <div class="form-group"><label>Pilot</label><input type="number" class="form-control" name="v_pilot" value="${v.pilot ?? 0}" /></div>
         <div class="form-group"><label>Sensor</label><input type="number" class="form-control" name="v_sensor" value="${v.sensor ?? 2}" /></div>
       </div>
+      ${renderWeaponsEditor(entity.weapons)}
     `;
   }
 
@@ -185,6 +278,7 @@ function renderEntityTypeFields(entity) {
       <div class="form-group"><label>Base Init Dice (Default 1)</label><input type="number" min="1" max="5" class="form-control" name="initiativeDice" value="${entity.initiativeDice ?? 1}" /></div>
       <div class="form-group"><label>VCR Rating (0-3)</label><input type="number" min="0" max="3" class="form-control" name="rig_vcrRating" value="${rig.vcrRating ?? 0}" /></div>
     </div>
+    ${renderWeaponsEditor(entity.weapons)}
     ${renderEnhancementsEditor(entity.enhancements)}
     <div class="form-group" style="margin-top: 8px;"><label>Key Skills</label><input type="text" class="form-control" name="skills" value="${escapeHtml(entity.skills || '')}" /></div>
     <div class="form-group"><label>Powers / Spells / Gear</label><input type="text" class="form-control" name="powersOrSpells" value="${escapeHtml(entity.powersOrSpells || '')}" /></div>
@@ -342,6 +436,61 @@ function renderEntityFormModal(container, state, draftEntity) {
       setState({ modal: { type: 'edit-entity', entity: fresh } });
     });
   }
+
+  container.querySelector('#btn-add-wpn')?.addEventListener('click', () => {
+    const nameEl = container.querySelector('#new-wpn-name');
+    const dmgEl = container.querySelector('#new-wpn-dmg');
+    const modeEl = container.querySelector('#new-wpn-mode');
+    const ammoEl = container.querySelector('#new-wpn-ammo');
+    const maxEl = container.querySelector('#new-wpn-max');
+    const rcEl = container.querySelector('#new-wpn-rc');
+    const reloadEl = container.querySelector('#new-wpn-reload');
+
+    const newWpn = createWeapon({
+      name: nameEl.value.trim() || 'Ares Predator II',
+      damageCode: dmgEl.value.trim() || '9M',
+      firingMode: modeEl.value || 'sa',
+      ammoType: ammoEl.value || 'regular',
+      ammoMax: Number(maxEl.value) || 15,
+      recoilComp: Number(rcEl.value) || 0,
+      reloadMethod: reloadEl.value || 'clip'
+    });
+
+    const nextDraft = {
+      ...draftEntity,
+      weapons: [...(draftEntity.weapons || []), newWpn]
+    };
+    setState({ modal: { type: 'edit-entity', entity: nextDraft } });
+  });
+
+  container.querySelectorAll('.wpn-reload-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      const idx = Number(e.target.closest('[data-wpn-idx]').dataset.wpnIdx);
+      const nextWpns = [...(draftEntity.weapons || [])];
+      if (nextWpns[idx]) {
+        nextWpns[idx] = { ...nextWpns[idx], ammoCurrent: nextWpns[idx].ammoMax };
+      }
+      setState({
+        modal: {
+          type: 'edit-entity',
+          entity: { ...draftEntity, weapons: nextWpns }
+        }
+      });
+    });
+  });
+
+  container.querySelectorAll('.wpn-remove-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      const idx = Number(e.target.closest('[data-wpn-idx]').dataset.wpnIdx);
+      const nextWpns = (draftEntity.weapons || []).filter((_, i) => i !== idx);
+      setState({
+        modal: {
+          type: 'edit-entity',
+          entity: { ...draftEntity, weapons: nextWpns }
+        }
+      });
+    });
+  });
 
   container.querySelector('#btn-add-enh')?.addEventListener('click', () => {
     const nameEl = container.querySelector('#new-enh-name');
