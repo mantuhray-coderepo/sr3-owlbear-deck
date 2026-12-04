@@ -2,6 +2,8 @@
 
 **SR3 Tactical** is a dedicated *Shadowrun 3rd Edition* tactical tracker, combat resolver, magic/astral suite, Matrix deck, and vehicle/rigging console for **Owlbear Rodeo**. It integrates natively with **Dice+** (3D dice rolling) and **Spellcast FX** (battlemap visual effects and lasting spell auras). The integration of those extensions requires you install them. You can toggle their use and use the native random number generator if you elect not to integrate those extensions in your room.
 
+### THIS APP IS NOT OFFICIALLY SUPPORTED BY OBR! If you have feedback or gripes, reach out to mantuhray on discord. 
+
 ---
 
 ## Installation
@@ -11,7 +13,7 @@
    ```text
    https://sr3-owlbear-deck.onrender.com/manifest.json
    ```
-3. *(Optional)* Enable **Dice+** and **Spellcast FX** in the same room for 3D dice rolls and animated gunfire/spell/explosion VFX.
+3. *(Optional)* Enable **Dice+** and **Spellcast FX** in the same room for 3D dice rolls and animated gunfire/spell/explosion VFX. There is no official affiliation with those devs or their product. If they change their app the integrations will break. There is a failover for the RNG but just toggle it off if it doesn't work for you. Their apps are awesome though and my players enjoy their use.
 
 ---
 
