@@ -1,3 +1,4 @@
+import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Astral & Magic tab UI: Sorcery & Drain, Conjuring & Spirits (with 1-click spawn),
  * and Astral Space (with Project Astral Form / Return to Body and Astral Combat).
@@ -16,6 +17,7 @@ import {
   applyCrossPlaneDamage,
   deleteEntity,
   executeSR3Roll,
+  notifyError,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
@@ -337,20 +339,20 @@ function renderSorcerySubTab(container, state, caster, allEntities, encounter) {
     });
   });
 
-  container.querySelector('#sorc-spell-name')?.addEventListener('change', (e) => updateForm({ spellName: e.target.value }));
+  container.querySelector('#sorc-spell-name')?.addEventListener('change', (e) => updateForm({ spellName: sanitizeName(e.target.value, 'Spell') }));
   container.querySelector('#sorc-category')?.addEventListener('change', (e) => updateForm({ category: e.target.value }));
   container.querySelector('#sorc-type')?.addEventListener('change', (e) => updateForm({ spellType: e.target.value }));
-  container.querySelector('#sorc-force')?.addEventListener('change', (e) => updateForm({ force: Math.max(1, Math.min(12, Number(e.target.value) || 1)) }));
-  container.querySelector('#sorc-skill')?.addEventListener('change', (e) => updateForm({ sorcerySkill: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#sorc-focus')?.addEventListener('change', (e) => updateForm({ focusBonus: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#sorc-pool-cast')?.addEventListener('change', (e) => updateForm({ spellPoolCast: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#sorc-force')?.addEventListener('change', (e) => updateForm({ force: clampInt(e.target.value, 1, 12, 1) }));
+  container.querySelector('#sorc-skill')?.addEventListener('change', (e) => updateForm({ sorcerySkill: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#sorc-focus')?.addEventListener('change', (e) => updateForm({ focusBonus: clampInt(e.target.value, 0, 12, 0) }));
+  container.querySelector('#sorc-pool-cast')?.addEventListener('change', (e) => updateForm({ spellPoolCast: clampInt(e.target.value, 0, 30, 0) }));
   container.querySelector('#sorc-tn-mode')?.addEventListener('change', (e) => updateForm({ baseTnMode: e.target.value }));
   container.querySelector('#sorc-target')?.addEventListener('change', (e) => updateForm({ targetId: e.target.value }));
-  container.querySelector('#sorc-fixed-tn')?.addEventListener('change', (e) => updateForm({ fixedTn: Math.max(2, Number(e.target.value) || 4) }));
+  container.querySelector('#sorc-fixed-tn')?.addEventListener('change', (e) => updateForm({ fixedTn: clampInt(e.target.value, 2, 20, 4) }));
   container.querySelector('#sorc-drain-level')?.addEventListener('change', (e) => updateForm({ drainLevel: e.target.value }));
-  container.querySelector('#sorc-drain-mod')?.addEventListener('change', (e) => updateForm({ drainTnMod: Number(e.target.value) || 0 }));
-  container.querySelector('#sorc-spell-def')?.addEventListener('change', (e) => updateForm({ spellDefenseDice: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#sorc-pool-drain')?.addEventListener('change', (e) => updateForm({ spellPoolDrain: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#sorc-drain-mod')?.addEventListener('change', (e) => updateForm({ drainTnMod: clampInt(e.target.value, -4, 6, 0) }));
+  container.querySelector('#sorc-spell-def')?.addEventListener('change', (e) => updateForm({ spellDefenseDice: clampInt(e.target.value, 0, 20, 0) }));
+  container.querySelector('#sorc-pool-drain')?.addEventListener('change', (e) => updateForm({ spellPoolDrain: clampInt(e.target.value, 0, 30, 0) }));
   container.querySelector('#sorc-vfx-element')?.addEventListener('change', (e) => updateForm({ vfxElement: e.target.value }));
   container.querySelector('#sorc-vfx-style')?.addEventListener('change', (e) => updateForm({ vfxStyle: e.target.value }));
   container.querySelector('#sorc-sustained-chk')?.addEventListener('change', (e) => updateForm({ sustained: e.target.checked }));
@@ -644,9 +646,9 @@ function renderConjuringSubTab(container, state, caster, encounter) {
     updateForm({ spiritType: val, tradition: inferredTrad });
   });
   container.querySelector('#conj-tradition')?.addEventListener('change', (e) => updateForm({ tradition: e.target.value }));
-  container.querySelector('#conj-force')?.addEventListener('change', (e) => updateForm({ force: Math.max(1, Math.min(12, Number(e.target.value) || 1)) }));
-  container.querySelector('#conj-skill')?.addEventListener('change', (e) => updateForm({ conjuringSkill: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#conj-focus')?.addEventListener('change', (e) => updateForm({ focusBonus: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#conj-force')?.addEventListener('change', (e) => updateForm({ force: clampInt(e.target.value, 1, 12, 1) }));
+  container.querySelector('#conj-skill')?.addEventListener('change', (e) => updateForm({ conjuringSkill: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#conj-focus')?.addEventListener('change', (e) => updateForm({ focusBonus: clampInt(e.target.value, 0, 12, 0) }));
 
   container.querySelector('#btn-roll-conjure')?.addEventListener('click', async () => {
     const res = await executeSR3Roll({
@@ -986,10 +988,10 @@ function renderAstralSpaceSubTab(container, state, caster, allEntities) {
   });
 
   container.querySelector('#ast-defender')?.addEventListener('change', (e) => updateForm({ defenderId: e.target.value, atkResult: null, defResult: null, soakResult: null, damageApplied: false }));
-  container.querySelector('#ast-skill')?.addEventListener('change', (e) => updateForm({ sorcerySkill: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#ast-atk-pool')?.addEventListener('change', (e) => updateForm({ astralPoolAtk: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#ast-focus')?.addEventListener('change', (e) => updateForm({ weaponFocusRating: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#ast-def-pool')?.addEventListener('change', (e) => updateForm({ defenderAstralPool: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#ast-skill')?.addEventListener('change', (e) => updateForm({ sorcerySkill: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#ast-atk-pool')?.addEventListener('change', (e) => updateForm({ astralPoolAtk: clampInt(e.target.value, 0, 30, 0) }));
+  container.querySelector('#ast-focus')?.addEventListener('change', (e) => updateForm({ weaponFocusRating: clampInt(e.target.value, 0, 10, 0) }));
+  container.querySelector('#ast-def-pool')?.addEventListener('change', (e) => updateForm({ defenderAstralPool: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-roll-astral-combat')?.addEventListener('click', async () => {
     const atkPool = Math.min(maxAtkPool, Math.max(0, Number(container.querySelector('#ast-atk-pool')?.value) || 0));

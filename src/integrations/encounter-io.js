@@ -12,6 +12,14 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import { createEmptyActionEconomy } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
+import {
+  clampFloat,
+  clampInt,
+  sanitizeDamageCode,
+  sanitizeName,
+  sanitizeText,
+  validateJsonContent
+} from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 
 const MAX_IMPORT_BATCH = 50;
 const BLOCKED_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
@@ -32,7 +40,7 @@ function pickCleanNumbers(sourceObj, templateObj) {
   for (const key of Object.keys(templateObj)) {
     if (BLOCKED_KEYS.has(key)) continue;
     if (key in sourceObj) {
-      result[key] = Number(sourceObj[key]) || 0;
+      result[key] = key === 'essence' ? clampFloat(sourceObj[key], 0, 12, 6, 2) : clampInt(sourceObj[key], -100, 10000, templateObj[key] ?? 0);
     }
   }
   return result;
@@ -51,10 +59,10 @@ export function createEnhancement({
 
   return {
     id: `enh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    name: sanitizeString(name, 80) || 'Reflex Enhancement',
+    name: sanitizeName(name, 'Reflex Enhancement'),
     source: cleanSource,
-    reactionMod: Number(reactionMod) || 0,
-    initDiceMod: Number(initDiceMod) || 0,
+    reactionMod: clampInt(reactionMod, -10, 20, 0),
+    initDiceMod: clampInt(initDiceMod, -5, 5, 0),
     active: Boolean(active)
   };
 }
@@ -85,8 +93,8 @@ export function createWeapon({
 
   return {
     id: sanitizeId(id, `wpn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
-    name: sanitizeString(name, 80) || 'Weapon',
-    damageCode: sanitizeString(damageCode, 16).toUpperCase() || '9M',
+    name: sanitizeName(name, 'Weapon'),
+    damageCode: sanitizeDamageCode(damageCode, '9M'),
     damageType: damageType === 'stun' ? 'stun' : 'physical',
     firingMode: cleanMode,
     recoilComp: Math.max(0, Math.min(20, Number(recoilComp) || 0)),
@@ -216,7 +224,7 @@ export function normalizeImportedEntity(raw) {
   const normalized = {
     ...template,
     id: sanitizeId(raw.id, template.id),
-    name: sanitizeString(raw.name, 80) || template.name,
+    name: sanitizeName(raw.name, template.name),
     type,
     ownerId: sanitizeString(raw.ownerId, 64),
     tokenId: sanitizeString(raw.tokenId, 64),
@@ -334,6 +342,8 @@ export function normalizeImportedEntity(raw) {
 }
 
 export function parseImportedJSON(jsonText) {
+  const check = validateJsonContent(jsonText);
+  if (!check.ok) throw new Error(check.error);
   const parsed = JSON.parse(jsonText);
   const list = Array.isArray(parsed)
     ? parsed
