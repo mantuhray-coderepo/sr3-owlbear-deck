@@ -656,9 +656,15 @@ function renderImportExportModal(container, state) {
     if (e.target.id === 'modal-backdrop') close();
   });
 
+  const MAX_UPLOAD_BYTES = 512 * 1024; // 512 KB ceiling to prevent UI freeze
   container.querySelector('#json-file-input').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_UPLOAD_BYTES) {
+      errorEl.textContent = 'File exceeds 512 KB limit. Please upload a smaller encounter JSON.';
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       textArea.value = String(reader.result || '');
