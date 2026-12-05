@@ -494,6 +494,14 @@ export async function spawnPlanarManifestation(hostId, mode = 'astral') {
   );
   if (existing) return existing;
 
+  if (encounter.entities.length >= MAX_SCENE_ENTITIES) {
+    await OBR.notification.show(
+      `Scene entity limit reached (${MAX_SCENE_ENTITIES}). Delete unused entities before spawning a planar form.`,
+      'WARNING'
+    );
+    return null;
+  }
+
   const attr = host.attributes || {};
   let spawned;
 
