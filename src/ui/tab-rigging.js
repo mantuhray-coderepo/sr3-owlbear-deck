@@ -1,3 +1,4 @@
+import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Rigging & Vehicles tab UI: VCR Jump-In linking, Handling/Maneuver Open Tests,
  * Crash Tests, Sensor-Enhanced Gunnery, and Vehicle Ramming.
@@ -12,6 +13,7 @@ import {
   adjustCombatantPool,
   applyCrossPlaneDamage,
   executeSR3Roll,
+  notifyError,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
@@ -224,11 +226,11 @@ function renderOperationsSubTab(container, state, vehicle, allEntities, encounte
     updateForm({ rollResult: null });
   });
 
-  container.querySelector('#rig-veh-skill')?.addEventListener('change', (e) => updateForm({ vehicleSkill: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#rig-ctrl-pool')?.addEventListener('change', (e) => updateForm({ controlPoolSpend: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#rig-terrain')?.addEventListener('change', (e) => updateForm({ terrainMod: Number(e.target.value) || 0 }));
-  container.querySelector('#rig-speed-mod')?.addEventListener('change', (e) => updateForm({ speedMod: Number(e.target.value) || 0 }));
-  container.querySelector('#rig-crash-tn')?.addEventListener('change', (e) => updateForm({ crashBaseTn: Math.max(2, Number(e.target.value) || 2) }));
+  container.querySelector('#rig-veh-skill')?.addEventListener('change', (e) => updateForm({ vehicleSkill: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#rig-ctrl-pool')?.addEventListener('change', (e) => updateForm({ controlPoolSpend: clampInt(e.target.value, 0, 30, 0) }));
+  container.querySelector('#rig-terrain')?.addEventListener('change', (e) => updateForm({ terrainMod: clampInt(e.target.value, 0, 10, 0) }));
+  container.querySelector('#rig-speed-mod')?.addEventListener('change', (e) => updateForm({ speedMod: clampInt(e.target.value, 0, 10, 0) }));
+  container.querySelector('#rig-crash-tn')?.addEventListener('change', (e) => updateForm({ crashBaseTn: clampInt(e.target.value, 2, 20, 4) }));
 
   container.querySelector('#btn-roll-rig-op')?.addEventListener('click', async () => {
     if (calc.poolSpent > 0 && prof.isJumpedIn && prof.rigger) {
@@ -459,11 +461,11 @@ function renderGunneryRamSubTab(container, state, activeVehicle, allEntities, en
   });
 
   container.querySelector('#vc-defender')?.addEventListener('change', (e) => updateForm({ defenderId: e.target.value, atkResult: null, defResult: null, soakResult: null, damageApplied: false }));
-  container.querySelector('#vc-wpn-name')?.addEventListener('change', (e) => updateForm({ weaponName: e.target.value }));
-  container.querySelector('#vc-dmg-code')?.addEventListener('change', (e) => updateForm({ damageCode: e.target.value }));
-  container.querySelector('#vc-gun-skill')?.addEventListener('change', (e) => updateForm({ gunnerySkill: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#vc-ctrl-atk')?.addEventListener('change', (e) => updateForm({ controlPoolAtk: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#vc-ram-speed')?.addEventListener('change', (e) => updateForm({ ramSpeed: Math.max(10, Number(e.target.value) || 60) }));
+  container.querySelector('#vc-wpn-name')?.addEventListener('change', (e) => updateForm({ weaponName: sanitizeName(e.target.value, 'Turret') }));
+  container.querySelector('#vc-dmg-code')?.addEventListener('change', (e) => updateForm({ damageCode: sanitizeDamageCode(e.target.value, '10S') }));
+  container.querySelector('#vc-gun-skill')?.addEventListener('change', (e) => updateForm({ gunnerySkill: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#vc-ctrl-atk')?.addEventListener('change', (e) => updateForm({ controlPoolAtk: clampInt(e.target.value, 0, 30, 0) }));
+  container.querySelector('#vc-ram-speed')?.addEventListener('change', (e) => updateForm({ ramSpeed: clampInt(e.target.value, 10, 500, 60) }));
   container.querySelector('#vc-ram-type')?.addEventListener('change', (e) => updateForm({ ramType: e.target.value }));
 
   container.querySelector('#btn-roll-vc-atk')?.addEventListener('click', async () => {

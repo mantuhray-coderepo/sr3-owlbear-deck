@@ -1,3 +1,4 @@
+import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Matrix tab UI: Host Security Tally & Alerts, Jack In / Jack Out persona spawning,
  * Dump Shock resistance, System Operations, and Cybercombat vs White/Gray/Black IC.
@@ -16,6 +17,7 @@ import {
   applyCrossPlaneDamage,
   deleteEntity,
   executeSR3Roll,
+  notifyError,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
@@ -249,16 +251,16 @@ function renderOperationsSubTab(container, state, decker, host, allEntities) {
     </div>
   `;
 
-  container.querySelector('#host-name')?.addEventListener('change', async (e) => updateMatrixHost({ name: e.target.value }));
+  container.querySelector('#host-name')?.addEventListener('change', async (e) => updateMatrixHost({ name: sanitizeName(e.target.value, 'Matrix Host') }));
   container.querySelector('#host-sec-code')?.addEventListener('change', async (e) => updateMatrixHost({ securityCode: e.target.value }));
-  container.querySelector('#host-sec-rating')?.addEventListener('change', async (e) => updateMatrixHost({ securityRating: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#host-access')?.addEventListener('change', async (e) => updateMatrixHost({ access: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#host-control')?.addEventListener('change', async (e) => updateMatrixHost({ control: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#host-index')?.addEventListener('change', async (e) => updateMatrixHost({ index: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#host-files')?.addEventListener('change', async (e) => updateMatrixHost({ files: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#host-slave')?.addEventListener('change', async (e) => updateMatrixHost({ slave: Math.max(1, Number(e.target.value) || 1) }));
+  container.querySelector('#host-sec-rating')?.addEventListener('change', async (e) => updateMatrixHost({ securityRating: clampInt(e.target.value, 1, 15, 6) }));
+  container.querySelector('#host-access')?.addEventListener('change', async (e) => updateMatrixHost({ access: clampInt(e.target.value, 1, 15, 6) }));
+  container.querySelector('#host-control')?.addEventListener('change', async (e) => updateMatrixHost({ control: clampInt(e.target.value, 1, 15, 7) }));
+  container.querySelector('#host-index')?.addEventListener('change', async (e) => updateMatrixHost({ index: clampInt(e.target.value, 1, 15, 5) }));
+  container.querySelector('#host-files')?.addEventListener('change', async (e) => updateMatrixHost({ files: clampInt(e.target.value, 1, 15, 6) }));
+  container.querySelector('#host-slave')?.addEventListener('change', async (e) => updateMatrixHost({ slave: clampInt(e.target.value, 1, 15, 6) }));
   container.querySelector('#host-alert')?.addEventListener('change', async (e) => updateMatrixHost({ alertState: e.target.value }));
-  container.querySelector('#host-sheaf')?.addEventListener('change', async (e) => updateMatrixHost({ sheafThreshold: Math.max(1, Number(e.target.value) || 12) }));
+  container.querySelector('#host-sheaf')?.addEventListener('change', async (e) => updateMatrixHost({ sheafThreshold: clampInt(e.target.value, 1, 50, 12) }));
 
   container.querySelector('#btn-tally-minus')?.addEventListener('click', async () => updateMatrixHost({ securityTally: Math.max(0, tallyVal - 1) }));
   container.querySelector('#btn-tally-plus')?.addEventListener('click', async () => updateMatrixHost({ securityTally: tallyVal + 1 }));
@@ -318,9 +320,9 @@ function renderOperationsSubTab(container, state, decker, host, allEntities) {
     updateForm({ deckerResult: null, hostResult: null, tallyAdded: 0 });
   });
   container.querySelector('#mat-op-select')?.addEventListener('change', (e) => updateForm({ operationId: e.target.value }));
-  container.querySelector('#mat-comp-skill')?.addEventListener('change', (e) => updateForm({ computerSkill: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#mat-util-rating')?.addEventListener('change', (e) => updateForm({ utilityRating: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#mat-hack-pool')?.addEventListener('change', (e) => updateForm({ hackingPoolSpend: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#mat-comp-skill')?.addEventListener('change', (e) => updateForm({ computerSkill: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#mat-util-rating')?.addEventListener('change', (e) => updateForm({ utilityRating: clampInt(e.target.value, 0, 15, 0) }));
+  container.querySelector('#mat-hack-pool')?.addEventListener('change', (e) => updateForm({ hackingPoolSpend: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-exec-mat-op')?.addEventListener('click', async () => {
     const pool = Math.min(maxPool, Math.max(0, Number(container.querySelector('#mat-hack-pool')?.value) || 0));
@@ -577,13 +579,13 @@ function renderCybercombatSubTab(container, state, activeEntity, matrixEntities)
   });
 
   container.querySelector('#cc-defender')?.addEventListener('change', (e) => updateForm({ defenderId: e.target.value, atkResult: null, defResult: null, soakResult: null, damageApplied: false }));
-  container.querySelector('#cc-util-name')?.addEventListener('change', (e) => updateForm({ utilityName: e.target.value }));
-  container.querySelector('#cc-dmg-code')?.addEventListener('change', (e) => updateForm({ damageCode: e.target.value }));
+  container.querySelector('#cc-util-name')?.addEventListener('change', (e) => updateForm({ utilityName: sanitizeName(e.target.value, 'Utility') }));
+  container.querySelector('#cc-dmg-code')?.addEventListener('change', (e) => updateForm({ damageCode: sanitizeDamageCode(e.target.value, '6M') }));
   container.querySelector('#cc-dmg-cat')?.addEventListener('change', (e) => updateForm({ damageCategory: e.target.value }));
-  container.querySelector('#cc-atk-skill')?.addEventListener('change', (e) => updateForm({ attackSkill: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#cc-util-rating')?.addEventListener('change', (e) => updateForm({ utilityRating: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#cc-atk-pool')?.addEventListener('change', (e) => updateForm({ hackingPoolAtk: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#cc-soak-pool')?.addEventListener('change', (e) => updateForm({ defenderSoakPool: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#cc-atk-skill')?.addEventListener('change', (e) => updateForm({ attackSkill: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#cc-util-rating')?.addEventListener('change', (e) => updateForm({ utilityRating: clampInt(e.target.value, 1, 15, 1) }));
+  container.querySelector('#cc-atk-pool')?.addEventListener('change', (e) => updateForm({ hackingPoolAtk: clampInt(e.target.value, 0, 30, 0) }));
+  container.querySelector('#cc-soak-pool')?.addEventListener('change', (e) => updateForm({ defenderSoakPool: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-roll-cyber-atk')?.addEventListener('click', async () => {
     const atkPool = atkProf.isIC

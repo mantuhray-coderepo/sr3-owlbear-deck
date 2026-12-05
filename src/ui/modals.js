@@ -16,8 +16,17 @@ import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.j
 import {
   getAllSceneEntities,
   importEntitiesBatch,
+  notifyError,
   saveEntity
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
+import {
+  clampFloat,
+  clampInt,
+  sanitizeName,
+  sanitizeText,
+  validateJsonContent,
+  validateJsonFileMeta
+} from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 import {
   createDefaultEntity,
   createEnhancement,
@@ -312,7 +321,7 @@ function renderEntityFormModal(container, state, draftEntity) {
           <div class="form-row">
             <div class="form-group">
               <label>Name</label>
-              <input type="text" class="form-control" name="name" value="${escapeHtml(draftEntity.name)}" required />
+              <input type="text" class="form-control" name="name" maxlength="40" value="${escapeHtml(draftEntity.name)}" required />
             </div>
             <div class="form-group">
               <label>Entity Type</label>
@@ -541,79 +550,84 @@ function renderEntityFormModal(container, state, draftEntity) {
     const updated = { ...draftEntity };
     delete updated._isNew;
 
-    updated.name = String(fd.get('name') || 'Unnamed').trim();
-    updated.notes = String(fd.get('notes') || '');
+    updated.name = sanitizeName(fd.get('name'), 'Unnamed');
+    updated.notes = sanitizeText(fd.get('notes'), 1000, '');
 
     if (fd.has('linkedHostId')) {
-      updated.linkedHostId = String(fd.get('linkedHostId') || '');
+      updated.linkedHostId = sanitizeText(fd.get('linkedHostId'), 64, '');
     }
 
     if (isGM) {
-      updated.ownerId = String(fd.get('ownerId') || '');
-      updated.tokenId = String(fd.get('tokenId') || '');
+      updated.ownerId = sanitizeText(fd.get('ownerId'), 64, '');
+      updated.tokenId = sanitizeText(fd.get('tokenId'), 64, '');
       updated.isVisible = fd.get('isVisible') === 'on';
       updated.inInitiative = fd.get('inInitiative') === 'on';
     }
 
     if (updated.type === ENTITY_TYPES.VEHICLE) {
       updated.vehicle = {
-        handling: Number(fd.get('v_handling')) || 0,
-        speed: Number(fd.get('v_speed')) || 0,
-        accel: Number(fd.get('v_accel')) || 0,
-        body: Number(fd.get('v_body')) || 1,
-        armor: Number(fd.get('v_armor')) || 0,
-        sig: Number(fd.get('v_sig')) || 0,
-        autonav: Number(fd.get('v_autonav')) || 0,
-        pilot: Number(fd.get('v_pilot')) || 0,
-        sensor: Number(fd.get('v_sensor')) || 0
+        handling: clampInt(fd.get('v_handling'), 1, 20, 4),
+        speed: clampInt(fd.get('v_speed'), 0, 2000, 100),
+        accel: clampInt(fd.get('v_accel'), 0, 500, 10),
+        body: clampInt(fd.get('v_body'), 1, 30, 3),
+        armor: clampInt(fd.get('v_armor'), 0, 40, 0),
+        sig: clampInt(fd.get('v_sig'), 0, 20, 2),
+        autonav: clampInt(fd.get('v_autonav'), 0, 20, 2),
+        pilot: clampInt(fd.get('v_pilot'), 0, 20, 0),
+        sensor: clampInt(fd.get('v_sensor'), 0, 20, 2)
       };
     } else if (updated.type === ENTITY_TYPES.MATRIX) {
       updated.attributes = {
-        intelligence: Number(fd.get('a_intelligence')) || 1,
-        willpower: Number(fd.get('a_willpower')) || 1
+        intelligence: clampInt(fd.get('a_intelligence'), 1, 20, 5),
+        willpower: clampInt(fd.get('a_willpower'), 1, 20, 5)
       };
       updated.deck = {
-        mpcp: Number(fd.get('d_mpcp')) || 1,
-        hardening: Number(fd.get('d_hardening')) || 0,
-        activeMem: Number(fd.get('d_activeMem')) || 0,
-        storageMem: Number(fd.get('d_storageMem')) || 0,
-        ioSpeed: Number(fd.get('d_ioSpeed')) || 0,
-        responseIncrease: Number(fd.get('d_responseIncrease')) || 0,
-        detectionFactor: Number(fd.get('d_detectionFactor')) || 0
+        mpcp: clampInt(fd.get('d_mpcp'), 1, 20, 6),
+        hardening: clampInt(fd.get('d_hardening'), 0, 15, 2),
+        activeMem: clampInt(fd.get('d_activeMem'), 0, 10000, 200),
+        storageMem: clampInt(fd.get('d_storageMem'), 0, 10000, 500),
+        ioSpeed: clampInt(fd.get('d_ioSpeed'), 0, 10000, 200),
+        responseIncrease: clampInt(fd.get('d_responseIncrease'), 0, 3, 1),
+        detectionFactor: clampInt(fd.get('d_detectionFactor'), 1, 20, 6)
       };
     } else if (updated.type === ENTITY_TYPES.IC) {
+      const rawClass = String(fd.get('ic_icClass') || 'White');
       updated.ic = {
-        icClass: String(fd.get('ic_icClass') || 'White'),
-        icType: String(fd.get('ic_icType') || 'Probe'),
-        rating: Number(fd.get('ic_rating')) || 1
+        icClass: ['White', 'Gray', 'Black'].includes(rawClass) ? rawClass : 'White',
+        icType: sanitizeName(fd.get('ic_icType'), 'Probe'),
+        rating: clampInt(fd.get('ic_rating'), 1, 20, 4)
       };
     } else {
-      updated.metatype = String(fd.get('metatype') || '');
-      updated.skills = String(fd.get('skills') || '');
-      updated.powersOrSpells = String(fd.get('powersOrSpells') || '');
-      updated.initiativeDice = Math.max(1, Number(fd.get('initiativeDice')) || 1);
+      updated.metatype = sanitizeText(fd.get('metatype'), 40, '');
+      updated.skills = sanitizeText(fd.get('skills'), 600, '');
+      updated.powersOrSpells = sanitizeText(fd.get('powersOrSpells'), 800, '');
+      updated.initiativeDice = clampInt(fd.get('initiativeDice'), 1, 5, 1);
       updated.armor = {
-        ballistic: Number(fd.get('ar_ballistic')) || 0,
-        impact: Number(fd.get('ar_impact')) || 0
+        ballistic: clampInt(fd.get('ar_ballistic'), 0, 30, 0),
+        impact: clampInt(fd.get('ar_impact'), 0, 30, 0)
       };
       updated.rigging = {
-        vcrRating: Number(fd.get('rig_vcrRating')) || 0
+        vcrRating: clampInt(fd.get('rig_vcrRating'), 0, 3, 0)
       };
       updated.attributes = {
-        body: Number(fd.get('a_body')) || 1,
-        quickness: Number(fd.get('a_quickness')) || 1,
-        strength: Number(fd.get('a_strength')) || 1,
-        charisma: Number(fd.get('a_charisma')) || 1,
-        intelligence: Number(fd.get('a_intelligence')) || 1,
-        willpower: Number(fd.get('a_willpower')) || 1,
-        essence: Number(fd.get('a_essence')) || 0,
-        magic: Number(fd.get('a_magic')) || 0,
+        body: clampInt(fd.get('a_body'), 1, 30, 4),
+        quickness: clampInt(fd.get('a_quickness'), 1, 30, 4),
+        strength: clampInt(fd.get('a_strength'), 1, 30, 4),
+        charisma: clampInt(fd.get('a_charisma'), 1, 30, 3),
+        intelligence: clampInt(fd.get('a_intelligence'), 1, 30, 4),
+        willpower: clampInt(fd.get('a_willpower'), 1, 30, 4),
+        essence: clampFloat(fd.get('a_essence'), 0, 12, 6, 2),
+        magic: clampInt(fd.get('a_magic'), 0, 20, 0),
         reactionMod: 0
       };
     }
 
-    await saveEntity(updated);
-    close();
+    try {
+      await saveEntity(updated);
+      close();
+    } catch (err) {
+      await notifyError(err, 'Failed to save entity.');
+    }
   });
 }
 
@@ -659,9 +673,22 @@ function renderImportExportModal(container, state) {
   container.querySelector('#json-file-input').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const metaCheck = validateJsonFileMeta(file);
+    if (!metaCheck.ok) {
+      errorEl.textContent = metaCheck.error;
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      textArea.value = String(reader.result || '');
+      const content = String(reader.result || '');
+      const contentCheck = validateJsonContent(content);
+      if (!contentCheck.ok) {
+        errorEl.textContent = contentCheck.error;
+        e.target.value = '';
+        return;
+      }
+      textArea.value = content;
       errorEl.textContent = '';
     };
     reader.readAsText(file);

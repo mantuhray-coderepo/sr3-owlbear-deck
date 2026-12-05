@@ -136,7 +136,9 @@ export async function requestDicePlusRoll({
   const cleanLabel = String(label || 'SR3 Roll').replace(/[+\-*/(),#]/g, '').trim();
   const notation = `${count}d6${explode ? '!!' : ''}${cleanLabel ? ` # ${cleanLabel}` : ''}`;
 
-  const rollId = `sr3_roll_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const rollId = crypto.randomUUID
+    ? `sr3_roll_${crypto.randomUUID()}`
+    : `sr3_roll_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const playerId = overridePlayerId || state.playerId || (await OBR.player.getId());
   const playerName = overridePlayerName || state.playerName || (await OBR.player.getName());
 

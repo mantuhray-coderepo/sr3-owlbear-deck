@@ -1,3 +1,4 @@
+import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Dice / Log tab UI: Text Console vs Dice+ 3D engine toggle, Success/Open/Initiative
  * roller controls, and shared scene Roll Log.
@@ -8,6 +9,7 @@ import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.j
 import {
   clearRollLog,
   executeSR3Roll,
+  notifyError,
   getSceneRollLog
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
@@ -285,7 +287,7 @@ export function renderDiceTab(container, state) {
   };
 
   container.querySelector('#dice-label')?.addEventListener('change', (e) => {
-    updateForm({ label: e.target.value });
+    updateForm({ label: sanitizeName(e.target.value, 'Success Test') });
   });
 
   container.querySelector('#dice-test-type')?.addEventListener('change', (e) => {
@@ -297,15 +299,15 @@ export function renderDiceTab(container, state) {
   });
 
   container.querySelector('#dice-count')?.addEventListener('change', (e) => {
-    updateForm({ diceCount: Math.max(1, Math.min(100, Number(e.target.value) || 1)) });
+    updateForm({ diceCount: clampInt(e.target.value, 1, 100, 1) });
   });
 
   container.querySelector('#dice-base-tn')?.addEventListener('change', (e) => {
-    updateForm({ baseTn: Math.max(1, Number(e.target.value) || 2) });
+    updateForm({ baseTn: clampInt(e.target.value, 1, 50, 4) });
   });
 
   container.querySelector('#dice-tn-mod')?.addEventListener('change', (e) => {
-    updateForm({ tnModifier: Number(e.target.value) || 0 });
+    updateForm({ tnModifier: clampInt(e.target.value, -30, 50, 0) });
   });
 
   container.querySelectorAll('[data-step]').forEach((btn) => {

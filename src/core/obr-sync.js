@@ -16,6 +16,7 @@ import {
   SCENE_METADATA_KEY
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getState, setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.js';
+import { clampInt, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 import { rollConsoleSR3 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/dice.js';
 import {
   buildInitiativeOrder,
@@ -40,7 +41,22 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/token-attachments.js';
 
 const MAX_LOG_ENTRIES = 50;
+const MAX_SCENE_ENTITIES = 60;
 let attachmentTimer = null;
+
+/**
+ * Displays a safe, user-facing error notification via Owlbear Rodeo SDK
+ * and logs technical details to console.error (OWASP A10).
+ */
+export async function notifyError(err, fallbackMsg = 'An unexpected error occurred.') {
+  const msg = err?.message ? String(err.message).slice(0, 160) : fallbackMsg;
+  console.error('[SR3 Tactical]', err);
+  try {
+    await OBR.notification.show(msg, 'ERROR');
+  } catch {
+    // Ignore notification failure if OBR context is unavailable
+  }
+}
 
 function isGM(state = getState()) {
   return state.playerRole === 'GM';
@@ -118,9 +134,15 @@ export async function updateMatrixHost(patch) {
     : { securityTally: patch.securityTally };
 
   if (!isGM(state) && typeof safePatch.securityTally !== 'number') return;
-  if ('securityTally' in safePatch) {
-    safePatch.securityTally = Math.max(0, Math.min(100, Math.floor(Number(safePatch.securityTally) || 0)));
-  }
+  if ('name' in safePatch) safePatch.name = sanitizeName(safePatch.name, 'Matrix Host');
+  if ('securityTally' in safePatch) safePatch.securityTally = clampInt(safePatch.securityTally, 0, 100, 0);
+  if ('securityRating' in safePatch) safePatch.securityRating = clampInt(safePatch.securityRating, 1, 15, 6);
+  if ('access' in safePatch) safePatch.access = clampInt(safePatch.access, 1, 15, 6);
+  if ('control' in safePatch) safePatch.control = clampInt(safePatch.control, 1, 15, 6);
+  if ('index' in safePatch) safePatch.index = clampInt(safePatch.index, 1, 15, 5);
+  if ('files' in safePatch) safePatch.files = clampInt(safePatch.files, 1, 15, 6);
+  if ('slave' in safePatch) safePatch.slave = clampInt(safePatch.slave, 1, 15, 6);
+  if ('sheafThreshold' in safePatch) safePatch.sheafThreshold = clampInt(safePatch.sheafThreshold, 1, 50, 12);
 
   await OBR.scene.setMetadata({
     [SCENE_METADATA_KEY]: serializeEncounterPayload({
@@ -167,7 +189,8 @@ export async function updateSceneEnvironment(patch) {
       ...encounter,
       environment: {
         ...encounter.environment,
-        ...patch
+        ...patch,
+        ...('backgroundCount' in patch ? { backgroundCount: clampInt(patch.backgroundCount, 0, 12, 0) } : {})
       }
     })
   });
@@ -297,6 +320,7 @@ export async function saveEntity(entity) {
   const derived = computeDerivedStats(protectedEntity);
   const normalizedEntity = {
     ...protectedEntity,
+    name: sanitizeName(protectedEntity.name, 'Unnamed'),
     derived,
     pools: derived.pools
   };
@@ -306,6 +330,13 @@ export async function saveEntity(entity) {
   if (existingIndex >= 0) {
     nextEntities[existingIndex] = normalizedEntity;
   } else {
+    if (nextEntities.length >= MAX_SCENE_ENTITIES) {
+      await OBR.notification.show(
+        `Scene entity limit reached (${MAX_SCENE_ENTITIES}). Delete unused entities before adding more.`,
+        'WARNING'
+      );
+      return;
+    }
     nextEntities.push(normalizedEntity);
   }
 
@@ -556,14 +587,16 @@ export async function importEntitiesBatch(newEntities, replaceExisting = false) 
   if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
-  const merged = replaceExisting ? [...newEntities] : [...encounter.entities];
+  const merged = replaceExisting
+    ? newEntities.slice(0, MAX_SCENE_ENTITIES)
+    : [...encounter.entities];
 
   if (!replaceExisting) {
     for (const incoming of newEntities) {
       const idx = merged.findIndex((e) => e.id === incoming.id);
       if (idx >= 0) {
         merged[idx] = incoming;
-      } else {
+      } else if (merged.length < MAX_SCENE_ENTITIES) {
         merged.push(incoming);
       }
     }

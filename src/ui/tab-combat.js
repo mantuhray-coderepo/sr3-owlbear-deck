@@ -1,3 +1,4 @@
+import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Combat tab UI: Initiative tracker, Resolve Attack (ranged/melee/ammo/immunity),
  * Explosives / AoE (scatter + multi-target soak), and Modifiers & Pools.
@@ -26,6 +27,7 @@ import {
   advanceCombatPhase,
   applyCrossPlaneDamage,
   executeSR3Roll,
+  notifyError,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
@@ -413,11 +415,13 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
+  const ALLOWED_INIT_FIELDS = new Set(['initiativeScore', 'sustainedSpells', 'tempInitMod']);
   container.querySelectorAll('[data-field-id]').forEach((input) => {
     input.addEventListener('change', async () => {
       const id = input.dataset.fieldId;
       const field = input.dataset.fieldName;
-      const val = Number(input.value) || 0;
+      if (!ALLOWED_INIT_FIELDS.has(field)) return;
+      const val = field === 'sustainedSpells' ? clampInt(input.value, 0, 10, 0) : field === 'tempInitMod' ? clampInt(input.value, -30, 30, 0) : clampInt(input.value, 0, 100, 0);
       await patchEntity(id, { [field]: val });
       if (field === 'sustainedSpells' && val === 0) {
         await clearCasterSustainedAuras(id);
@@ -1062,27 +1066,28 @@ function renderResolverSubTab(container, state) {
   });
   container.querySelector('#res-weapon')?.addEventListener('change', (e) => {
     updateRes({
-      weaponName: e.target.value,
+      weaponName: sanitizeName(e.target.value, 'Weapon'),
       isMagicalAttack: inferMagicalAttack(attacker, e.target.value)
     });
   });
-  container.querySelector('#res-damage-code')?.addEventListener('change', (e) => updateRes({ damageCode: e.target.value }));
+  container.querySelector('#res-damage-code')?.addEventListener('change', (e) => updateRes({ damageCode: sanitizeDamageCode(e.target.value, '9M') }));
   container.querySelector('#res-damage-type')?.addEventListener('change', (e) => updateRes({ damageType: e.target.value }));
-  container.querySelector('#res-skill')?.addEventListener('change', (e) => updateRes({ skillRating: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#res-atk-pool')?.addEventListener('change', (e) => updateRes({ attackerPoolDice: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#res-armor-mod')?.addEventListener('change', (e) => updateRes({ armorMod: Number(e.target.value) || 0 }));
+  container.querySelector('#res-skill')?.addEventListener('change', (e) => updateRes({ skillRating: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#res-atk-pool')?.addEventListener('change', (e) => updateRes({ attackerPoolDice: clampInt(e.target.value, 0, 30, 0) }));
+  container.querySelector('#res-armor-mod')?.addEventListener('change', (e) => updateRes({ armorMod: clampInt(e.target.value, -10, 10, 0) }));
   container.querySelector('#res-firing-mode')?.addEventListener('change', (e) => updateRes({ firingMode: e.target.value }));
-  container.querySelector('#res-fa-rounds')?.addEventListener('change', (e) => updateRes({ faRounds: Math.max(4, Math.min(10, Number(e.target.value) || 6)) }));
-  container.querySelector('#res-rc')?.addEventListener('change', (e) => updateRes({ recoilComp: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#res-fa-rounds')?.addEventListener('change', (e) => updateRes({ faRounds: clampInt(e.target.value, 4, 10, 6) }));
+  container.querySelector('#res-rc')?.addEventListener('change', (e) => updateRes({ recoilComp: clampInt(e.target.value, 0, 10, 0) }));
   container.querySelector('#res-range')?.addEventListener('change', (e) => updateRes({ rangeBand: e.target.value }));
-  container.querySelector('#res-cover')?.addEventListener('change', (e) => updateRes({ coverMod: Number(e.target.value) || 0 }));
-  container.querySelector('#res-aim')?.addEventListener('change', (e) => updateRes({ aimActions: Math.max(0, Math.min(3, Number(e.target.value) || 0)) }));
-  container.querySelector('#res-friends')?.addEventListener('change', (e) => updateRes({ friendsInMelee: Math.max(0, Number(e.target.value) || 0) }));
-  container.querySelector('#res-reach')?.addEventListener('change', (e) => updateRes({ reachDiff: Number(e.target.value) || 0 }));
+  container.querySelector('#res-cover')?.addEventListener('change', (e) => updateRes({ coverMod: clampInt(e.target.value, 0, 12, 0) }));
+  container.querySelector('#res-aim')?.addEventListener('change', (e) => updateRes({ aimActions: clampInt(e.target.value, 0, 3, 0) }));
+  container.querySelector('#res-friends')?.addEventListener('change', (e) => updateRes({ friendsInMelee: clampInt(e.target.value, 0, 6, 0) }));
+  container.querySelector('#res-reach')?.addEventListener('change', (e) => updateRes({ reachDiff: clampInt(e.target.value, -4, 4, 0) }));
   container.querySelector('#res-called-shot')?.addEventListener('change', (e) => updateRes({ calledShot: e.target.checked }));
   container.querySelector('#res-magical-atk')?.addEventListener('change', (e) => updateRes({ isMagicalAttack: e.target.checked }));
 
   container.querySelector('#btn-roll-attack')?.addEventListener('click', async () => {
+    try {
     const skill = Math.max(1, Number(container.querySelector('#res-skill')?.value) || res.skillRating);
     const pool = Math.min(maxAttackerPool, Math.max(0, Number(container.querySelector('#res-atk-pool')?.value) || 0));
     const totalDice = skill + pool;
@@ -1150,12 +1155,13 @@ function renderResolverSubTab(container, state) {
       soakResult: null,
       damageApplied: false
     });
+    } catch (err) { await notifyError(err, 'Attack roll failed.'); }
   });
 
   container.querySelector('#res-def-mode')?.addEventListener('change', (e) => updateRes({ defenderMode: e.target.value, defenseResult: null, soakResult: null }));
-  container.querySelector('#res-def-skill')?.addEventListener('change', (e) => updateRes({ defenderSkill: Math.max(1, Number(e.target.value) || 1) }));
+  container.querySelector('#res-def-skill')?.addEventListener('change', (e) => updateRes({ defenderSkill: clampInt(e.target.value, 1, 20, 1) }));
   container.querySelector('#res-def-defaulting')?.addEventListener('change', (e) => updateRes({ defenderDefaulting: e.target.checked }));
-  container.querySelector('#res-def-pool')?.addEventListener('change', (e) => updateRes({ defenderPoolDice: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#res-def-pool')?.addEventListener('change', (e) => updateRes({ defenderPoolDice: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-roll-defense')?.addEventListener('click', async () => {
     const latestDefPool = Math.min(
@@ -1192,7 +1198,7 @@ function renderResolverSubTab(container, state) {
     });
   });
 
-  container.querySelector('#res-soak-pool')?.addEventListener('change', (e) => updateRes({ soakPoolDice: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#res-soak-pool')?.addEventListener('change', (e) => updateRes({ soakPoolDice: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-roll-soak')?.addEventListener('click', async () => {
     const soakPool = Math.min(
@@ -1513,7 +1519,7 @@ function renderModifiersSubTab(container, state) {
   });
 
   container.querySelector('#env-bg-count')?.addEventListener('change', async (e) => {
-    await updateSceneEnvironment({ backgroundCount: Number(e.target.value) || 0 });
+    await updateSceneEnvironment({ backgroundCount: clampInt(e.target.value, 0, 12, 0) });
   });
 
   container.querySelector('#mod-entity-select')?.addEventListener('change', (e) => {
@@ -1570,11 +1576,11 @@ function renderModifiersSubTab(container, state) {
   });
 
   container.querySelector('#mod-recoil')?.addEventListener('change', async (e) => {
-    await patchEntity(selectedEntity.id, { recoil: Math.max(0, Number(e.target.value) || 0) });
+    await patchEntity(selectedEntity.id, { recoil: clampInt(e.target.value, 0, 20, 0) });
   });
 
   container.querySelector('#mod-sustained')?.addEventListener('change', async (e) => {
-    const nextCount = Math.max(0, Number(e.target.value) || 0);
+    const nextCount = clampInt(e.target.value, 0, 10, 0);
     await patchEntity(selectedEntity.id, {
       sustainedSpells: nextCount
     });
@@ -1584,7 +1590,7 @@ function renderModifiersSubTab(container, state) {
   });
 
   container.querySelector('#mod-custom-tn')?.addEventListener('change', async (e) => {
-    await patchEntity(selectedEntity.id, { customTnMod: Number(e.target.value) || 0 });
+    await patchEntity(selectedEntity.id, { customTnMod: clampInt(e.target.value, -20, 20, 0) });
   });
 
   container.querySelector('#mod-smartlink')?.addEventListener('change', async (e) => {
@@ -1880,12 +1886,12 @@ function renderExplosivesSubTab(container, state) {
       falloffPerMeter: nextPreset.falloff
     });
   });
-  container.querySelector('#exp-dmg-code')?.addEventListener('change', (e) => updateForm({ damageCode: e.target.value }));
-  container.querySelector('#exp-falloff')?.addEventListener('change', (e) => updateForm({ falloffPerMeter: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#exp-skill')?.addEventListener('change', (e) => updateForm({ skillRating: Math.max(1, Number(e.target.value) || 1) }));
-  container.querySelector('#exp-pool')?.addEventListener('change', (e) => updateForm({ combatPoolSpend: Math.max(0, Number(e.target.value) || 0) }));
+  container.querySelector('#exp-dmg-code')?.addEventListener('change', (e) => updateForm({ damageCode: sanitizeDamageCode(e.target.value, '10S') }));
+  container.querySelector('#exp-falloff')?.addEventListener('change', (e) => updateForm({ falloffPerMeter: clampInt(e.target.value, 1, 5, 1) }));
+  container.querySelector('#exp-skill')?.addEventListener('change', (e) => updateForm({ skillRating: clampInt(e.target.value, 1, 20, 1) }));
+  container.querySelector('#exp-pool')?.addEventListener('change', (e) => updateForm({ combatPoolSpend: clampInt(e.target.value, 0, 30, 0) }));
   container.querySelector('#exp-range')?.addEventListener('change', (e) => updateForm({ rangeBand: e.target.value }));
-  container.querySelector('#exp-scatter-dice')?.addEventListener('change', (e) => updateForm({ scatterDice: Math.max(1, Math.min(6, Number(e.target.value) || 2)) }));
+  container.querySelector('#exp-scatter-dice')?.addEventListener('change', (e) => updateForm({ scatterDice: clampInt(e.target.value, 1, 6, 2) }));
 
   container.querySelector('#btn-throw-explosive')?.addEventListener('click', async () => {
     if (clampedPool > 0) {
@@ -1973,7 +1979,7 @@ function renderExplosivesSubTab(container, state) {
     input.addEventListener('change', () => {
       const idx = Number(input.dataset.aoeDistIdx);
       const next = aoeTargets.map((t, i) =>
-        i === idx ? { ...t, distanceMeters: Math.max(0, Number(input.value) || 0), soakResult: null, damageApplied: false } : t
+        i === idx ? { ...t, distanceMeters: clampInt(input.value, 0, 30, 0), soakResult: null, damageApplied: false } : t
       );
       updateForm({ aoeTargets: next });
     });
