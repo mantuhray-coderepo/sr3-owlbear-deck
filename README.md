@@ -35,7 +35,7 @@
   * Supports **Ranged** and **Melee** attacks with full SR3 TN breakdowns (range, cover, movement, recoil, smartlink, take aim, called shot, friends in melee, reach, and lighting/weather vs. vision mode).
   * **Automatic Ammo Tracking:** Selecting a saved weapon automatically deducts `1` (SS/SA), `3` (BF), or `4–10` (FA) rounds on **Roll Attack**, clamps partial bursts when fewer rounds remain, disables firing at `0` rounds, and marks off a Simple/Complex action on **Reload**. Nobody has time to go through the pain of tracking ammo. What this can't do is allow you to fill a magazine with APD ammo and put tracers in the last five rounds so you know a mag change is coming in hot. You and the players can see the number though, so resolve that part how you like.
   * **Immunity to Normal Weapons:** Automatically detects materialized spirits (`Immunity to Normal Weapons`), blocking non-magical attacks with modified Power $\le 2 	imes 	ext{Force}$ and granting $\lfloor (2 	imes 	ext{Force}) / 2 
-floor$ automatic hardened armor soak successes when penetrated. Casper is not friendly a friendly ghost. If you don't have a magic weapon, you are gonna need some serious heat.
+floor$ automatic hardened armor soak successes when penetrated. Casper is not a friendly ghost. If you don't have a magic weapon, you are gonna need some serious heat.
   * **Spellcast FX:** Automatically fires gunshots, bursts, melee slashes, or explosions on the map. Again, this is an integration. You need the super awesome extension installed to make this integration work.
 * **Explosives / AoE Sub-Tab:**
   * Presets for HE, Frag, Concussion, Flash-Bang, Thermal Smoke, and HE Rockets.
