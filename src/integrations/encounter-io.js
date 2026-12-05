@@ -83,13 +83,13 @@ export function createWeapon({
   const cleanMode = validModes.includes(firingMode) ? firingMode : 'sa';
   const validAmmo = AMMO_TYPES.some((a) => a.id === ammoType) ? ammoType : 'regular';
   const validReload = RELOAD_METHODS.some((r) => r.id === reloadMethod) ? reloadMethod : 'clip';
-  const maxRds = cleanMode === 'melee' ? 0 : Math.max(0, Math.min(2000, Number(ammoMax) || 15));
+  const maxRds = cleanMode === 'melee' ? 0 : clampInt(ammoMax, 0, 2000, 15);
   const curRds =
     cleanMode === 'melee'
       ? 0
       : ammoCurrent === null || ammoCurrent === undefined
         ? maxRds
-        : Math.max(0, Math.min(maxRds, Number(ammoCurrent) || 0));
+        : clampInt(ammoCurrent, 0, maxRds, maxRds);
 
   return {
     id: sanitizeId(id, `wpn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
@@ -97,7 +97,7 @@ export function createWeapon({
     damageCode: sanitizeDamageCode(damageCode, '9M'),
     damageType: damageType === 'stun' ? 'stun' : 'physical',
     firingMode: cleanMode,
-    recoilComp: Math.max(0, Math.min(20, Number(recoilComp) || 0)),
+    recoilComp: clampInt(recoilComp, 0, 20, 0),
     ammoType: validAmmo,
     ammoMax: maxRds,
     ammoCurrent: curRds,
@@ -231,19 +231,19 @@ export function normalizeImportedEntity(raw) {
     linkedHostId: sanitizeId(raw.linkedHostId, ''),
     isVisible: typeof raw.isVisible === 'boolean' ? raw.isVisible : type === ENTITY_TYPES.PC,
     inInitiative: Boolean(raw.inInitiative),
-    initiativeDice: Math.max(1, Math.min(10, Number(raw.initiativeDice) || 1)),
-    initiativeRoll: Number(raw.initiativeRoll) || 0,
-    initiativeScore: Number(raw.initiativeScore) || 0,
-    rolledPenalty: Number(raw.rolledPenalty) || 0,
+    initiativeDice: clampInt(raw.initiativeDice, 1, 10, 1),
+    initiativeRoll: clampInt(raw.initiativeRoll, 0, 100, 0),
+    initiativeScore: clampInt(raw.initiativeScore, 0, 100, 0),
+    rolledPenalty: clampInt(raw.rolledPenalty, -30, 50, 0),
     vision: Object.values(VISION_MODES).includes(raw.vision) ? raw.vision : VISION_MODES.NORMAL,
     movement: Object.values(MOVEMENT_MODES).includes(raw.movement)
       ? raw.movement
       : MOVEMENT_MODES.STATIONARY,
-    recoil: Math.max(0, Number(raw.recoil) || 0),
+    recoil: clampInt(raw.recoil, 0, 20, 0),
     smartlinkActive: Boolean(raw.smartlinkActive),
-    sustainedSpells: Math.max(0, Number(raw.sustainedSpells) || 0),
-    tempInitMod: Number(raw.tempInitMod) || 0,
-    customTnMod: Number(raw.customTnMod) || 0,
+    sustainedSpells: clampInt(raw.sustainedSpells, 0, 10, 0),
+    tempInitMod: clampInt(raw.tempInitMod, -30, 30, 0),
+    customTnMod: clampInt(raw.customTnMod, -20, 20, 0),
     astralState: ['physical', 'perceiving', 'projecting'].includes(raw.astralState)
       ? raw.astralState
       : 'physical',
@@ -251,8 +251,8 @@ export function normalizeImportedEntity(raw) {
       ? raw.spirits.slice(0, 20).map((s) => ({
           id: sanitizeId(s?.id, `sp_${Math.random().toString(36).slice(2, 7)}`),
           spiritType: sanitizeString(s?.spiritType, 60) || 'Spirit',
-          force: Math.max(1, Math.min(20, Number(s?.force) || 4)),
-          services: Math.max(0, Math.min(50, Number(s?.services) || 1))
+          force: clampInt(s?.force, 1, 20, 4),
+          services: clampInt(s?.services, 0, 50, 1)
         }))
       : [],
     enhancements: Array.isArray(raw.enhancements)
@@ -268,10 +268,10 @@ export function normalizeImportedEntity(raw) {
       complex: Boolean(raw.actions?.complex)
     },
     condition: {
-      physical: Math.min(10, Math.max(0, Number(raw.condition?.physical) || 0)),
-      stun: Math.min(10, Math.max(0, Number(raw.condition?.stun) || 0)),
-      persona: Math.min(10, Math.max(0, Number(raw.condition?.persona) || 0)),
-      physicalOverflow: Math.max(0, Number(raw.condition?.physicalOverflow) || 0)
+      physical: clampInt(raw.condition?.physical, 0, 10, 0),
+      stun: clampInt(raw.condition?.stun, 0, 10, 0),
+      persona: clampInt(raw.condition?.persona, 0, 10, 0),
+      physicalOverflow: clampInt(raw.condition?.physicalOverflow, 0, 30, 0)
     },
     notes: sanitizeString(raw.notes, 1000)
   };
@@ -280,8 +280,8 @@ export function normalizeImportedEntity(raw) {
     normalized.enhancements.length === 0 &&
     (type === ENTITY_TYPES.PC || type === ENTITY_TYPES.NPC || type === ENTITY_TYPES.CRITTER)
   ) {
-    const legacyRea = Number(raw.attributes?.reactionMod) || 0;
-    const legacyExtraDice = Math.max(0, (Number(raw.initiativeDice) || 1) - 1);
+    const legacyRea = clampInt(raw.attributes?.reactionMod, -10, 20, 0);
+    const legacyExtraDice = clampInt((Number(raw.initiativeDice) || 1) - 1, 0, 5, 0);
     if (legacyRea !== 0 || legacyExtraDice > 0) {
       normalized.enhancements.push(
         createEnhancement({
@@ -321,7 +321,7 @@ export function normalizeImportedEntity(raw) {
     normalized.ic = {
       icClass,
       icType: sanitizeString(raw.ic?.icType, 60) || 'Probe',
-      rating: Math.max(1, Math.min(20, Number(raw.ic?.rating) || 4))
+      rating: clampInt(raw.ic?.rating, 1, 20, 4)
     };
   }
 
