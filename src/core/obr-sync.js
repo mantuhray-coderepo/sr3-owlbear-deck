@@ -40,6 +40,7 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/token-attachments.js';
 
 const MAX_LOG_ENTRIES = 50;
+const MAX_SCENE_ENTITIES = 60;
 let attachmentTimer = null;
 
 function isGM(state = getState()) {
@@ -306,6 +307,13 @@ export async function saveEntity(entity) {
   if (existingIndex >= 0) {
     nextEntities[existingIndex] = normalizedEntity;
   } else {
+    if (nextEntities.length >= MAX_SCENE_ENTITIES) {
+      await OBR.notification.show(
+        `Scene entity limit reached (${MAX_SCENE_ENTITIES}). Delete unused entities before adding more.`,
+        'WARNING'
+      );
+      return;
+    }
     nextEntities.push(normalizedEntity);
   }
 
@@ -556,14 +564,16 @@ export async function importEntitiesBatch(newEntities, replaceExisting = false) 
   if (!state.sceneReady || !isGM(state)) return;
 
   const encounter = getEncounterState(state);
-  const merged = replaceExisting ? [...newEntities] : [...encounter.entities];
+  const merged = replaceExisting
+    ? newEntities.slice(0, MAX_SCENE_ENTITIES)
+    : [...encounter.entities];
 
   if (!replaceExisting) {
     for (const incoming of newEntities) {
       const idx = merged.findIndex((e) => e.id === incoming.id);
       if (idx >= 0) {
         merged[idx] = incoming;
-      } else {
+      } else if (merged.length < MAX_SCENE_ENTITIES) {
         merged.push(incoming);
       }
     }
