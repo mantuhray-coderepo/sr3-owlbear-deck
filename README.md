@@ -4,6 +4,8 @@
 
 ### THIS APP IS NOT OFFICIALLY SUPPORTED BY OBR! If you have feedback or gripes, reach out to mantuhray on discord. This app was created for personal use. If you chanced upon this repo and decided to use it, know that it is not officially supported. There isn't any official support for anything not officially supported sooooo USE AT YOUR OWN RISK!!!. I did as much bounds checking, XSS testing and input validation as I could, but the Matrix is a dangerous place Chummer. Move with caution and have fun. --- for any gripes reach out to mantuhray on discord. Leave the support at OBR alone. This ain't their circus or their monkey.
 
+### THIS APP IS NOT OFFICIALLY SUPPORTED BY OBR! If you have feedback or gripes, reach out to mantuhray on discord. 
+
 ---
 
 ## Installation
