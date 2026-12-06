@@ -2,14 +2,14 @@
   "name": "SR3 Tactical",
   "version": "1.2.0",
   "manifest_version": 1,
-  "author": "mantuhray",
-  "description": "Shadowrun 3rd Edition Tactical Tracker",
+  "author": "SR3 Tactical",
+  "description": "Shadowrun 3rd Edition Tactical Tracker, Initiative, Combat, Magic, Matrix, Dice+ 3D, and Spellcast FX Integration for Owlbear Rodeo.",
   "icon": "https://sr3-owlbear-deck.onrender.com/icon.svg",
   "action": {
     "title": "SR3 Tactical",
     "icon": "https://sr3-owlbear-deck.onrender.com/icon.svg",
     "popover": "https://sr3-owlbear-deck.onrender.com/index.html",
-    "width": 500,
+    "width": 440,
     "height": 680
   }
 }
