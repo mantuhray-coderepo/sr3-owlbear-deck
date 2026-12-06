@@ -66,6 +66,7 @@ import {
 import { rollSR3Die } from 'https://sr3-owlbear-deck.onrender.com/src/rules/dice.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
+import { getRiggedVehicleProfile } from 'https://sr3-owlbear-deck.onrender.com/src/rules/vehicles.js';
 import {
   calculateAttackParameters,
   calculateBlastTargetDamage,
@@ -85,7 +86,25 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/spellcast-fx.js';
 
 
-function renderConsumablePoolsStrip(entity, canControl) {
+function renderConsumablePoolsStrip(entity, canControl, allEntities = []) {
+  if (entity?.type === ENTITY_TYPES.VEHICLE) {
+    const prof = getRiggedVehicleProfile(entity, allEntities);
+    if (prof.isJumpedIn && prof.rigger && prof.controlPool.max > 0) {
+      const val = prof.controlPool;
+      return `
+        <div class="pool-strip">
+          <div class="pool-chip">
+            <span class="pool-chip-label">Control (${escapeHtml(prof.rigger.name)}):</span>
+            <button type="button" class="pool-mini-btn" data-pool-id="${escapeHtml(prof.rigger.id)}" data-pool-key="control" data-pool-delta="-1" ${!canControl || val.current <= 0 ? 'disabled' : ''}>-</button>
+            <span class="pool-chip-val ${val.current === 0 ? 'depleted' : ''}">${val.current}/${val.max}</span>
+            <button type="button" class="pool-mini-btn" data-pool-id="${escapeHtml(prof.rigger.id)}" data-pool-key="control" data-pool-delta="1" ${!canControl || val.current >= val.max ? 'disabled' : ''}>+</button>
+          </div>
+        </div>
+      `;
+    }
+    return '';
+  }
+
   const derived = computeDerivedStats(entity);
   const pools = derived.pools || {};
   const poolOrder = [
@@ -249,7 +268,7 @@ function renderInitiativeSubTab(container, state) {
                   </div>
                 </div>
 
-                ${renderConsumablePoolsStrip(c, canControl)}
+                ${renderConsumablePoolsStrip(c, canControl, allEntities)}
 
                 <div class="action-economy-strip">
                   <div class="action-check-group">
@@ -857,6 +876,17 @@ function renderResolverSubTab(container, state) {
 
   const attackerPools = computeDerivedStats(attacker).pools || {};
   const defenderPools = computeDerivedStats(safeDefender).pools || {};
+  const defVehProf = safeDefender.type === ENTITY_TYPES.VEHICLE ? getRiggedVehicleProfile(safeDefender, allEntities) : null;
+  const isDefAutoVeh = Boolean(defVehProf && !defVehProf.isJumpedIn);
+  const defAutoVehDice = isDefAutoVeh
+    ? Math.max(Number(safeDefender.vehicle?.pilot) || 0, Number(safeDefender.vehicle?.autonav) || 0)
+    : 0;
+  const defDodgeAvail = defVehProf
+    ? (defVehProf.isJumpedIn ? Number(defVehProf.controlPool.current) || 0 : defAutoVehDice)
+    : Number(defenderPools.combat?.current) || 0;
+  const defDodgePoolLabel = defVehProf
+    ? (defVehProf.isJumpedIn ? `Rigger Control Pool Dice (Avail: ${defDodgeAvail})` : `Drone Pilot / Autonav Evasion (Max: ${defDodgeAvail})`)
+    : `Defender Combat Pool Dice (Avail: ${defDodgeAvail})`;
   const maxAttackerPool = Math.min(
     Number(res.skillRating) || 0,
     Number(attackerPools.combat?.current) || 0
@@ -1206,8 +1236,8 @@ function renderResolverSubTab(container, state) {
 
         <div class="form-row">
           <div class="form-group">
-            <label>Defender Combat Pool Dice (Avail: ${defenderPools.combat?.current ?? 0})</label>
-            <input type="number" min="0" max="${defenderPools.combat?.current ?? 0}" class="form-control" id="res-def-pool" value="${Math.min(defenderPools.combat?.current ?? 0, Number(res.defenderPoolDice) || 0)}" ${res.attackType === 'melee' && res.defenderMode === 'opposed' && res.defenderDefaulting ? 'disabled' : ''} />
+            <label>${defDodgePoolLabel}</label>
+            <input type="number" min="0" max="${defDodgeAvail}" class="form-control" id="res-def-pool" value="${Math.min(defDodgeAvail, Number(res.defenderPoolDice) || (isDefAutoVeh ? defAutoVehDice : 0))}" ${res.attackType === 'melee' && res.defenderMode === 'opposed' && res.defenderDefaulting ? 'disabled' : ''} />
           </div>
           <div class="form-group">
             <label>Defense TN (${defParams.breakdown.join(', ')})</label>
@@ -1622,26 +1652,31 @@ function renderResolverSubTab(container, state) {
   container.querySelector('#res-def-pool')?.addEventListener('change', (e) => updateRes({ defenderPoolDice: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-roll-defense')?.addEventListener('click', async () => {
-    const latestDefPool = clampInt(container.querySelector('#res-def-pool')?.value, 0, defenderPools.combat?.current ?? 0, 0);
+    const latestDefPool = clampInt(container.querySelector('#res-def-pool')?.value, 0, defDodgeAvail, 0);
     const latestRes = {
       ...res,
       defenderPoolDice: latestDefPool,
       defenderSkill: clampInt(container.querySelector('#res-def-skill')?.value, 1, 20, res.defenderSkill || 4),
       defenderDefaulting: Boolean(container.querySelector('#res-def-defaulting')?.checked)
     };
-    const latestDefParams = calculateDefenseParameters(defender, latestRes, encounter.environment);
+    const latestDefParams = calculateDefenseParameters(defender, latestRes, encounter.environment, allEntities);
+    const defTn = defVehProf ? Math.max(2, defVehProf.handling) : latestDefParams.effectiveTn;
 
     if (latestDefParams.poolDiceSpent > 0) {
-      await adjustCombatantPool(defender.id, 'combat', -latestDefParams.poolDiceSpent);
+      if (defVehProf && defVehProf.isJumpedIn && defVehProf.rigger) {
+        await adjustCombatantPool(defVehProf.rigger.id, 'control', -latestDefParams.poolDiceSpent);
+      } else if (!defVehProf) {
+        await adjustCombatantPool(defender.id, 'combat', -latestDefParams.poolDiceSpent);
+      }
     }
 
     const result = await executeSR3Roll({
       diceCount: latestDefParams.totalDice,
-      baseTn: latestDefParams.effectiveTn,
+      baseTn: defTn,
       tnModifier: 0,
       testType: 'success',
       ruleOfSix: true,
-      label: `${defender.name} — ${res.attackType === 'ranged' ? 'Dodge' : 'Melee Defense'}`,
+      label: `${defender.name} — ${defVehProf ? 'Evasive Maneuver' : res.attackType === 'ranged' ? 'Dodge' : 'Melee Defense'}`,
       rollTarget: state.diceForm?.rollTarget || 'everyone'
     });
 
@@ -1872,7 +1907,7 @@ function renderModifiersSubTab(container, state) {
                 : ''
             }
           </div>
-          ${renderConsumablePoolsStrip(selectedEntity, canControl) || `<span style="font-size: 11px; color: var(--text-muted);">No dice pools for this entity type.</span>`}
+          ${renderConsumablePoolsStrip(selectedEntity, canControl, allEntities) || `<span style="font-size: 11px; color: var(--text-muted);">No dice pools for this entity type.</span>`}
         </div>
 
         <div class="status-card" style="margin-bottom: 10px;">

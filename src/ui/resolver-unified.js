@@ -35,7 +35,7 @@ import {
   calculateSensorGunneryParameters,
   getRiggedVehicleProfile
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/vehicles.js';
-import { calculateDamageAndSoak } from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
+import { calculateDamageAndSoak, getFiringModeAdjustments } from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import {
@@ -1064,12 +1064,24 @@ export function renderUnifiedSpecialResolver({
     const defSucc = res.defenseResult?.successes || 0;
     const netSucc = Math.max(0, atkSucc - defSucc);
 
+    const vehModeAdj = getFiringModeAdjustments({
+      attackType: 'ranged',
+      firingMode: selectedVehWpn ? selectedVehWpn.firingMode : 'sa',
+      faRounds: 6,
+      recoilComp: selectedVehWpn ? selectedVehWpn.recoilComp : 0,
+      baseDamageCode: res.damageCode || '10S',
+      ammoType: selectedVehWpn ? selectedVehWpn.ammoType || 'regular' : 'regular',
+      availableAmmo: selectedVehWpn ? Number(selectedVehWpn.ammoCurrent) || 0 : null
+    });
+
     const gunDmg = calculateDamageAndSoak({
       defender,
       attackType: 'ranged',
-      modifiedPower: Number(String(res.damageCode || '10S').match(/^(\d+)/)?.[1]) || 10,
-      modifiedLevelIndex: ['None', 'L', 'M', 'S', 'D'].indexOf((String(res.damageCode || '10S').match(/([LMSD])/i)?.[1] || 'S').toUpperCase()),
+      modifiedPower: vehModeAdj.modifiedPower,
+      modifiedLevelIndex: vehModeAdj.modifiedLevelIndex,
       baseDamageType: 'physical',
+      ammoArmorMod: vehModeAdj.ammoArmorMod || 0,
+      forceStun: Boolean(vehModeAdj.forceStun),
       isAntiVehicular: true,
       netAttackSuccesses: Math.max(1, netSucc),
       soakSuccesses: res.soakResult?.successes || 0
@@ -1132,16 +1144,11 @@ export function renderUnifiedSpecialResolver({
               <input type="text" class="form-control" id="u-dmg-code" value="${escapeHtml(res.damageCode || '10S')}" />
             </div>
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>${gunCalc.prof.isJumpedIn ? 'Gunnery Skill' : 'Pilot / Autonav'}</label>
-              <input type="number" min="1" max="20" class="form-control" id="u-skill" value="${gunCalc.gunnerySkill}" ${!gunCalc.prof.isJumpedIn ? 'disabled' : ''} />
-            </div>
-            <div class="form-group">
-              <label>Control Pool (Max ${maxCtrlPool})</label>
-              <input type="number" min="0" max="${maxCtrlPool}" class="form-control" id="u-atk-pool" value="${gunCalc.poolSpent}" ${!gunCalc.prof.isJumpedIn ? 'disabled' : ''} />
-            </div>
-          </div>
+          ${
+            selectedVehWpn && (selectedVehWpn.firingMode === 'bf' || selectedVehWpn.firingMode === 'fa')
+              ? `<div style="font-size: 10px; font-family: var(--font-mono); color: var(--accent-amber); margin-bottom: 6px;">Burst/Auto Adjusted Damage: <strong>${vehModeAdj.modifiedCode}</strong> (${selectedVehWpn.firingMode.toUpperCase()} • ${vehModeAdj.roundsFired} rds)</div>`
+              : ''
+          }
         `
             : `
           <div class="form-row">
@@ -1159,6 +1166,16 @@ export function renderUnifiedSpecialResolver({
           </div>
         `
         }
+        <div class="form-row">
+          <div class="form-group">
+            <label>${gunCalc.prof.isJumpedIn ? (isRam ? 'Vehicle Skill' : 'Gunnery Skill') : 'Pilot / Autonav'}</label>
+            <input type="number" min="1" max="20" class="form-control" id="u-skill" value="${gunCalc.gunnerySkill}" ${!gunCalc.prof.isJumpedIn ? 'disabled' : ''} />
+          </div>
+          <div class="form-group">
+            <label>Control Pool (Max ${maxCtrlPool})</label>
+            <input type="number" min="0" max="${maxCtrlPool}" class="form-control" id="u-atk-pool" value="${gunCalc.poolSpent}" ${!gunCalc.prof.isJumpedIn ? 'disabled' : ''} />
+          </div>
+        </div>
 
         <button type="button" class="btn btn-primary" id="btn-u-veh-atk" style="width: 100%;" ${state.dicePending || !canRollAttacker ? 'disabled' : ''}>
           ${isRam ? `ROLL RAM ATTACK (${gunCalc.totalDice}D6 vs TN ${Math.max(2, gunCalc.prof.handling)})` : `ROLL SENSOR GUNNERY (${gunCalc.totalDice}D6 vs TN ${gunCalc.effectiveTn})`}
@@ -1213,14 +1230,34 @@ export function renderUnifiedSpecialResolver({
 
       ${
         res.attackResult && res.defenseResult && netSucc > 0
-          ? `
+          ? (() => {
+              const defSoakAvail = !defProf ? Number(defPools.combat?.current) || 0 : 0;
+              const clampedVehSoakPool = Math.min(defSoakAvail, Math.max(0, Number(res.soakPoolDice) || 0));
+              return `
         <div class="status-card">
           <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-secondary); display: block; margin-bottom: 8px;">
-            3. HULL / DAMAGE RESISTANCE
+            3. HULL / DAMAGE RESISTANCE (${isRam ? `${ramDmg.stagedPower}${ramDmg.stagedLevel}` : `${gunDmg.stagedPower}${gunDmg.stagedLevel}`})
           </strong>
+          ${
+            !defProf
+              ? `
+            <div class="form-row" style="margin-bottom: 6px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Defender Body</label>
+                <input type="text" class="form-control" value="${defBody}D6" disabled />
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label>Soak Combat Pool (Avail ${defSoakAvail})</label>
+                <input type="number" min="0" max="${defSoakAvail}" class="form-control" id="u-veh-soak-pool" value="${clampedVehSoakPool}" />
+              </div>
+            </div>
+          `
+              : ''
+          }
           <button type="button" class="btn btn-primary" id="btn-u-veh-soak" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
-            ROLL TARGET RESISTANCE (${defBody}D6 vs TN ${activeTn})
-          </button>
+            ROLL TARGET RESISTANCE (${defBody + clampedVehSoakPool}D6 vs TN ${activeTn})
+          </button>`;
+            })()
           ${
             res.soakResult
               ? `
@@ -1356,10 +1393,20 @@ export function renderUnifiedSpecialResolver({
       }
     });
 
+    container.querySelector('#u-veh-soak-pool')?.addEventListener('change', (e) => {
+      const avail = !defProf ? Number(defPools.combat?.current) || 0 : 0;
+      updateRes({ soakPoolDice: clampInt(e.target.value, 0, avail, 0) });
+    });
+
     container.querySelector('#btn-u-veh-soak')?.addEventListener('click', async () => {
       try {
+        const avail = !defProf ? Number(defPools.combat?.current) || 0 : 0;
+        const soakPool = !defProf ? clampInt(container.querySelector('#u-veh-soak-pool')?.value, 0, avail, 0) : 0;
+        if (soakPool > 0) {
+          await adjustCombatantPool(defender.id, 'combat', -soakPool);
+        }
         const soakRes = await executeSR3Roll({
-          diceCount: defBody,
+          diceCount: defBody + soakPool,
           baseTn: activeTn,
           tnModifier: 0,
           testType: 'success',
@@ -1367,7 +1414,7 @@ export function renderUnifiedSpecialResolver({
           label: `${defender.name} — Hull / Damage Resistance`,
           rollTarget: state.diceForm?.rollTarget || 'everyone'
         });
-        updateRes({ soakResult: soakRes, damageApplied: false });
+        updateRes({ soakPoolDice: 0, soakResult: soakRes, damageApplied: false });
       } catch (err) {
         await notifyError(err, 'Vehicle resistance roll failed.');
       }
