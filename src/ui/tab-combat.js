@@ -1,4 +1,12 @@
 import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
+import {
+  ATTACK_SOURCES,
+  ATTACK_SOURCE_LABELS,
+  getEntityPlaneInfo,
+  getLegalAttackSources,
+  getLegalTargets
+} from 'https://sr3-owlbear-deck.onrender.com/src/rules/attack-legality.js';
+import { renderUnifiedSpecialResolver } from 'https://sr3-owlbear-deck.onrender.com/src/ui/resolver-unified.js';
 /**
  * Combat tab UI: Initiative tracker, Resolve Attack (ranged/melee/ammo/immunity),
  * Explosives / AoE (scatter + multi-target soak), and Modifiers & Pools.
@@ -472,10 +480,163 @@ function renderResolverSubTab(container, state) {
     visibleEntities.find((e) => e.id === encounter.activeCombatantId) ||
     visibleEntities[0];
 
+  const legalSources = getLegalAttackSources(attacker);
+  const activeSource = legalSources.includes(res.attackSource)
+    ? res.attackSource
+    : legalSources[0] || ATTACK_SOURCES.RANGED;
+
+  const legalTargets = getLegalTargets(attacker, activeSource, visibleEntities);
   const defender =
-    visibleEntities.find((e) => e.id === res.defenderId && e.id !== attacker.id) ||
-    visibleEntities.find((e) => e.id !== attacker.id) ||
-    visibleEntities[0];
+    legalTargets.find((e) => e.id === res.defenderId) ||
+    legalTargets[0] ||
+    null;
+
+  const atkPlane = getEntityPlaneInfo(attacker);
+
+  const updateRes = (patch) => {
+    setState({
+      combatResolver: {
+        ...state.combatResolver,
+        attackerId: attacker.id,
+        attackSource: activeSource,
+        defenderId: defender ? defender.id : '',
+        ...patch
+      }
+    });
+  };
+
+  // If using a non-Ranged/Melee source (Spell, Astral, Matrix, Vehicle), render unified header + specialized wizard
+  if (activeSource !== ATTACK_SOURCES.RANGED && activeSource !== ATTACK_SOURCES.MELEE) {
+    container.innerHTML = `
+      <div class="status-card" style="margin-bottom: 10px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+          <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">UNIFIED ATTACK SETUP</strong>
+          <button type="button" class="btn btn-sm" id="btn-reset-unified">Reset</button>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Attacker [${atkPlane.badge}]</label>
+            <select class="form-control" id="u-attacker-select">
+              ${visibleEntities
+                .map((e) => {
+                  const p = getEntityPlaneInfo(e);
+                  return `<option value="${escapeHtml(e.id)}" ${attacker.id === e.id ? 'selected' : ''}>[${p.badge}] ${escapeHtml(e.name)}</option>`;
+                })
+                .join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Rules-Legal Attack Source</label>
+            <select class="form-control" id="u-source-select">
+              ${legalSources
+                .map(
+                  (src) =>
+                    `<option value="${src}" ${activeSource === src ? 'selected' : ''}>${escapeHtml(ATTACK_SOURCE_LABELS[src] || src)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Rules-Legal Target (${legalTargets.length} valid)</label>
+          ${
+            legalTargets.length === 0
+              ? `<div style="font-size: 11px; color: var(--accent-amber); padding: 6px 8px; background: var(--bg-input); border-radius: 4px;">
+                  No rules-legal targets in scene for <strong>${escapeHtml(ATTACK_SOURCE_LABELS[activeSource])}</strong> from <strong>${escapeHtml(attacker.name)} [${atkPlane.badge}]</strong>.
+                 </div>`
+              : `<select class="form-control" id="u-defender-select">
+                  ${legalTargets
+                    .map((e) => {
+                      const p = getEntityPlaneInfo(e);
+                      return `<option value="${escapeHtml(e.id)}" ${defender?.id === e.id ? 'selected' : ''}>[${p.badge}] ${escapeHtml(e.name)}</option>`;
+                    })
+                    .join('')}
+                </select>`
+          }
+        </div>
+      </div>
+      <div id="unified-special-mount"></div>
+    `;
+
+    container.querySelector('#btn-reset-unified')?.addEventListener('click', () => {
+      updateRes({
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        spellDrainPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false,
+        spellDrainResult: null,
+        spellDrainApplied: false
+      });
+    });
+
+    container.querySelector('#u-attacker-select')?.addEventListener('change', (e) => {
+      const nextAtk = visibleEntities.find((ent) => ent.id === e.target.value);
+      const nextSources = getLegalAttackSources(nextAtk);
+      const nextSrc = nextSources.includes(activeSource) ? activeSource : nextSources[0];
+      updateRes({
+        attackerId: e.target.value,
+        attackSource: nextSrc,
+        attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
+      });
+    });
+
+    container.querySelector('#u-source-select')?.addEventListener('change', (e) => {
+      const nextSrc = e.target.value;
+      updateRes({
+        attackSource: nextSrc,
+        attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+        defenderMode: nextSrc === ATTACK_SOURCES.MELEE ? 'opposed' : 'dodge',
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false,
+        spellDrainResult: null,
+        spellDrainApplied: false
+      });
+    });
+
+    container.querySelector('#u-defender-select')?.addEventListener('change', (e) => {
+      updateRes({
+        defenderId: e.target.value,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
+      });
+    });
+
+    if (defender) {
+      renderUnifiedSpecialResolver({
+        container: container.querySelector('#unified-special-mount'),
+        state,
+        encounter,
+        allEntities,
+        attacker,
+        defender,
+        sourceId: activeSource,
+        res,
+        updateRes
+      });
+    }
+    return;
+  }
+
+  // Fallback for Ranged/Melee if no legal physical targets exist
+  const safeDefender = defender || visibleEntities.find((e) => e.id !== attacker.id) || visibleEntities[0];
 
   const attackerWeapons = Array.isArray(attacker.weapons) ? attacker.weapons : [];
   const selectedWeapon = res.selectedWeaponId
@@ -486,15 +647,15 @@ function renderResolverSubTab(container, state) {
   const outOfAmmo = selectedWeapon && isWeaponRanged && availableAmmo <= 0;
 
   const attackerPools = computeDerivedStats(attacker).pools || {};
-  const defenderPools = computeDerivedStats(defender).pools || {};
+  const defenderPools = computeDerivedStats(safeDefender).pools || {};
   const maxAttackerPool = Math.min(
     Number(res.skillRating) || 0,
     Number(attackerPools.combat?.current) || 0
   );
   const clampedAttackerPool = Math.min(maxAttackerPool, Math.max(0, Number(res.attackerPoolDice) || 0));
 
-  const atkParams = calculateAttackParameters(attacker, defender, res, encounter.environment, allEntities, availableAmmo);
-  const defParams = calculateDefenseParameters(defender, res, encounter.environment, allEntities);
+  const atkParams = calculateAttackParameters(attacker, safeDefender, res, encounter.environment, allEntities, availableAmmo);
+  const defParams = calculateDefenseParameters(safeDefender, res, encounter.environment, allEntities);
 
   const attackSuccesses = res.attackResult?.successes || 0;
   const defenseSuccesses = res.defenseResult?.successes || 0;
@@ -505,9 +666,9 @@ function renderResolverSubTab(container, state) {
     res.defenseResult &&
     defenseSuccesses > attackSuccesses;
 
-  const defenderImmunity = getImmunityToNormalWeapons(defender);
+  const defenderImmunity = getImmunityToNormalWeapons(safeDefender);
   const soakCalc = calculateDamageAndSoak({
-    defender,
+    defender: safeDefender,
     attackType: res.attackType,
     modifiedPower: atkParams.modeAdj.modifiedPower,
     modifiedLevelIndex: atkParams.modeAdj.modifiedLevelIndex,
@@ -521,24 +682,21 @@ function renderResolverSubTab(container, state) {
     soakSuccesses: res.soakResult?.successes || 0
   });
 
-  const updateRes = (patch) => {
-    setState({
-      combatResolver: {
-        ...state.combatResolver,
-        attackerId: attacker.id,
-        defenderId: defender.id,
-        ...patch
-      }
-    });
-  };
+
 
   container.innerHTML = `
     <div class="status-card" style="margin-bottom: 10px;">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">1. ATTACK SETUP &amp; ROLL</strong>
-        <div style="display: flex; gap: 4px;">
-          <button type="button" class="btn btn-sm ${res.attackType === 'ranged' ? 'btn-primary' : ''}" data-atk-mode="ranged">Ranged</button>
-          <button type="button" class="btn btn-sm ${res.attackType === 'melee' ? 'btn-primary' : ''}" data-atk-mode="melee">Melee</button>
+        <div style="display: flex; gap: 4px; align-items: center;">
+          <select class="form-control" id="res-source-select" style="width: auto; padding: 2px 6px; font-size: 11px;">
+            ${legalSources
+              .map(
+                (src) =>
+                  `<option value="${src}" ${activeSource === src ? 'selected' : ''}>${escapeHtml(ATTACK_SOURCE_LABELS[src] || src)}</option>`
+              )
+              .join('')}
+          </select>
           <button type="button" class="btn btn-sm" id="btn-reset-resolver" title="Reset Attack Sequence">Reset</button>
         </div>
       </div>
@@ -556,13 +714,13 @@ function renderResolverSubTab(container, state) {
           </select>
         </div>
         <div class="form-group">
-          <label>Target / Defender (Pool: ${defenderPools.combat?.current ?? 0}/${defenderPools.combat?.max ?? 0})</label>
+          <label>Legal Target (Pool: ${defenderPools.combat?.current ?? 0}/${defenderPools.combat?.max ?? 0})</label>
           <select class="form-control" id="res-defender">
-            ${visibleEntities
-              .map(
-                (e) =>
-                  `<option value="${escapeHtml(e.id)}" ${defender.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`
-              )
+            ${(legalTargets.length > 0 ? legalTargets : visibleEntities)
+              .map((e) => {
+                const p = getEntityPlaneInfo(e);
+                return `<option value="${escapeHtml(e.id)}" ${safeDefender.id === e.id ? 'selected' : ''}>[${p.badge}] ${escapeHtml(e.name)}</option>`;
+              })
               .join('')}
           </select>
         </div>
@@ -957,17 +1115,19 @@ function renderResolverSubTab(container, state) {
     }
   `;
 
-  container.querySelectorAll('[data-atk-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.atkMode;
-      updateRes({
-        attackType: mode,
-        defenderMode: mode === 'melee' ? 'opposed' : 'dodge',
-        attackResult: null,
-        defenseResult: null,
-        soakResult: null,
-        damageApplied: false
-      });
+  container.querySelector('#res-source-select')?.addEventListener('change', (e) => {
+    const nextSrc = e.target.value;
+    updateRes({
+      attackSource: nextSrc,
+      attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+      defenderMode: nextSrc === ATTACK_SOURCES.MELEE ? 'opposed' : 'dodge',
+      attackerPoolDice: 0,
+      defenderPoolDice: 0,
+      soakPoolDice: 0,
+      attackResult: null,
+      defenseResult: null,
+      soakResult: null,
+      damageApplied: false
     });
   });
 
@@ -1149,7 +1309,7 @@ function renderResolverSubTab(container, state) {
 
     updateRes({
       skillRating: skill,
-      attackerPoolDice: pool,
+      attackerPoolDice: 0,
       attackResult: result,
       defenseResult: null,
       soakResult: null,
@@ -1222,7 +1382,7 @@ function renderResolverSubTab(container, state) {
     });
 
     updateRes({
-      soakPoolDice: soakPool,
+      soakPoolDice: 0,
       soakResult: result,
       damageApplied: false
     });
