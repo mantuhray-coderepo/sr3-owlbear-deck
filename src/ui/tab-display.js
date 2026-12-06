@@ -113,9 +113,29 @@ export function renderDisplayTab(container, state) {
       <div style="display: flex; flex-direction: column; gap: 8px;">
         <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer;">
           <span>
+            <strong>Allow Players to Roll Combat Actions (Shared View)</strong>
+            <span style="display: block; font-size: 11px; color: var(--text-muted);">
+              Syncs Resolve Attack live to all clients so players can roll Attacks, Dodges, Soak, and Drain for their owned characters.
+            </span>
+          </span>
+          <input type="checkbox" id="cfg-allow-player-rolls" ${cfg.allowPlayerCombatRolls !== false ? 'checked' : ''} />
+        </label>
+
+        <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer;">
+          <span>
+            <strong>Auto-Focus Camera on PC / Linked Initiative</strong>
+            <span style="display: block; font-size: 11px; color: var(--text-muted);">
+              Automatically centers the map on the active PC, drone, astral form, or Matrix persona (for GM and owner only).
+            </span>
+          </span>
+          <input type="checkbox" id="cfg-auto-focus" ${cfg.autoFocusCamera !== false ? 'checked' : ''} />
+        </label>
+
+        <label style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer;">
+          <span>
             <strong>Enable Spellcast FX Visual Effects</strong>
             <span style="display: block; font-size: 11px; color: var(--text-muted);">
-              Triggers gunshots, bursts, melee slashes, spell projectiles, and lasting sustained spell auras via Spellcast FX.
+              Triggers gunshots, bursts, melee slashes, spell projectiles, and lasting sustained/planar auras via Spellcast FX.
             </span>
           </span>
           <input type="checkbox" id="cfg-enable-vfx" ${cfg.enableSpellcastFx !== false ? 'checked' : ''} />
@@ -199,6 +219,14 @@ export function renderDisplayTab(container, state) {
 
   container.querySelector('#btn-sync-attachments')?.addEventListener('click', async () => {
     await forceSyncTokenAttachments();
+  });
+
+  container.querySelector('#cfg-allow-player-rolls')?.addEventListener('change', async (e) => {
+    await updateDisplayConfig({ allowPlayerCombatRolls: e.target.checked });
+  });
+
+  container.querySelector('#cfg-auto-focus')?.addEventListener('change', async (e) => {
+    await updateDisplayConfig({ autoFocusCamera: e.target.checked });
   });
 
   container.querySelector('#cfg-enable-vfx')?.addEventListener('change', async (e) => {

@@ -434,3 +434,77 @@ export async function triggerExplosionVfx({
     at: token.position
   });
 }
+
+
+export async function attachPlanarStatusAura({
+  hostId,
+  tokenId,
+  tokenName = 'Combatant',
+  position = { x: 0, y: 0 },
+  mode = 'astral_form',
+  gmOnly = false,
+  enabled = true
+}) {
+  if (!enabled || !tokenId || !hostId) return;
+  const state = getState();
+  if (!state.sceneReady) return;
+
+  const styleMap = {
+    astral_form: { element: 'psychique', style: 'aura', label: 'Astral Form' },
+    astral_meat: { element: 'tenebres', style: 'aura', label: 'Astral Trance' },
+    matrix_persona: { element: 'foudre', style: 'aura', label: 'Matrix Persona' },
+    matrix_meat: { element: 'force', style: 'aura', label: 'Jacked In (VR)' }
+  };
+  const cfg = styleMap[mode] || styleMap.astral_form;
+  const entryId = `sr3_planar_${hostId}_${mode}_${Date.now()}`;
+
+  const existing = Array.isArray(state.sceneMetadata?.[SPELLCAST_DURABLE_KEY])
+    ? state.sceneMetadata[SPELLCAST_DURABLE_KEY]
+    : [];
+
+  const filtered = existing.filter(
+    (e) => !String(e?.id || '').startsWith(`sr3_planar_${hostId}_${mode}_`)
+  );
+
+  const newEntry = {
+    id: entryId,
+    name: `${cfg.label} (${tokenName})`,
+    element: cfg.element,
+    style: cfg.style,
+    scale: 1.05,
+    seed: Math.round(Math.random() * 10000) / 100,
+    at: { x: Number(position.x) || 0, y: Number(position.y) || 0 },
+    carrier: { id: tokenId, name: tokenName },
+    ownerName: state.playerName || tokenName,
+    gmOnly: Boolean(gmOnly),
+    owner: state.playerId || hostId,
+    enterAt: performance.now()
+  };
+
+  try {
+    await OBR.scene.setMetadata({
+      [SPELLCAST_DURABLE_KEY]: [...filtered, newEntry].slice(-50)
+    });
+  } catch (err) {
+    console.warn('[SR3 Tactical] Failed to attach planar status aura:', err);
+  }
+}
+
+export async function clearPlanarStatusAuras(hostId) {
+  const state = getState();
+  if (!state.sceneReady || !hostId) return;
+  const existing = state.sceneMetadata?.[SPELLCAST_DURABLE_KEY];
+  if (!Array.isArray(existing) || existing.length === 0) return;
+
+  const prefix = `sr3_planar_${hostId}_`;
+  const filtered = existing.filter((entry) => !String(entry?.id || '').startsWith(prefix));
+  if (filtered.length === existing.length) return;
+
+  try {
+    await OBR.scene.setMetadata({
+      [SPELLCAST_DURABLE_KEY]: filtered
+    });
+  } catch (err) {
+    console.warn('[SR3 Tactical] Failed to clear planar status auras:', err);
+  }
+}

@@ -373,6 +373,24 @@ function renderEntityFormModal(container, state, draftEntity) {
                 </select>
               </div>
             </div>
+            ${
+              draftEntity.type === ENTITY_TYPES.PC || draftEntity.type === ENTITY_TYPES.NPC
+                ? `
+              <div class="form-group">
+                <label>Matrix Persona Template Token (Cloned onto "Node" on Jack-In)</label>
+                <select class="form-control" name="matrixTokenId">
+                  <option value="">-- Default (Clone Physical Token) --</option>
+                  ${tokens
+                    .map((tok) => {
+                      const label = tok.text?.plainText || tok.name || tok.id;
+                      return `<option value="${escapeHtml(tok.id)}" ${draftEntity.matrixTokenId === tok.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                    })
+                    .join('')}
+                </select>
+              </div>
+            `
+                : ''
+            }
           `
               : ''
           }
@@ -568,6 +586,7 @@ function renderEntityFormModal(container, state, draftEntity) {
     if (isGM) {
       updated.ownerId = sanitizeText(fd.get('ownerId'), 64, '');
       updated.tokenId = sanitizeText(fd.get('tokenId'), 64, '');
+      if (fd.has('matrixTokenId')) updated.matrixTokenId = sanitizeText(fd.get('matrixTokenId'), 64, '');
       updated.isVisible = fd.get('isVisible') === 'on';
       updated.inInitiative = fd.get('inInitiative') === 'on';
     }

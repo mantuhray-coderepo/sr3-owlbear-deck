@@ -19,6 +19,7 @@ import {
   COMBAT_SUBTABS,
   ENHANCEMENT_SOURCES,
   ENHANCEMENT_SOURCE_LABELS,
+  ENTITY_TYPES,
   ENTITY_TYPE_LABELS,
   EXPLOSIVE_PRESETS,
   FIRING_MODES,
@@ -36,6 +37,8 @@ import {
   adjustCombatantPool,
   advanceCombatPhase,
   applyCrossPlaneDamage,
+  canControlEntity,
+  deleteEntity,
   executeSR3Roll,
   notifyError,
   getAllSceneEntities,
@@ -44,7 +47,10 @@ import {
   resetCombatEncounter,
   rollInitiativeForEntities,
   setActiveCombatant,
+  spawnPlanarManifestation,
   startNextCombatTurn,
+  updateCombatSession,
+  updateDisplayConfig,
   updateSceneEnvironment
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
@@ -63,6 +69,7 @@ import {
   calculateDefenseParameters,
   calculateExplosiveScatter,
   getImmunityToNormalWeapons,
+  inferAntiVehicularAttack,
   inferMagicalAttack
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
 import { createEnhancement } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
@@ -553,7 +560,11 @@ function renderResolverSubTab(container, state) {
     return;
   }
 
-  const res = state.combatResolver;
+  const res = {
+    ...state.combatResolver,
+    ...(encounter.combatSession || {})
+  };
+  const allowPlayerRolls = encounter.displayConfig?.allowPlayerCombatRolls !== false;
   const attacker =
     visibleEntities.find((e) => e.id === res.attackerId) ||
     visibleEntities.find((e) => e.id === encounter.activeCombatantId) ||
@@ -571,22 +582,89 @@ function renderResolverSubTab(container, state) {
     null;
 
   const atkPlane = getEntityPlaneInfo(attacker);
+  const canRollAttacker = isGM || (allowPlayerRolls && canControlEntity(state, attacker));
+  const canRollDefender = isGM || (allowPlayerRolls && canControlEntity(state, defender));
 
   const updateRes = (patch) => {
-    setState({
-      combatResolver: {
-        ...state.combatResolver,
-        attackerId: attacker.id,
-        attackSource: activeSource,
-        defenderId: defender ? defender.id : '',
-        ...patch
+    updateCombatSession({
+      ...res,
+      attackerId: attacker.id,
+      attackSource: activeSource,
+      defenderId: defender ? defender.id : '',
+      ...patch
+    });
+  };
+
+  // Inline Planar & Entity Operations bar (replaces separate Matrix / Astral / Rigging tabs)
+  const isPhysicalBody =
+    (attacker.type === ENTITY_TYPES.PC || attacker.type === ENTITY_TYPES.NPC) &&
+    attacker.astralState !== 'projecting' &&
+    !attacker.linkedHostId;
+  const isAwakened = (Number(attacker.attributes?.magic) || 0) > 0;
+  const linkedHostBody = attacker.linkedHostId
+    ? allEntities.find((e) => e.id === attacker.linkedHostId)
+    : null;
+
+  const planarActionsHtml = `
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; padding: 6px 8px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px;">
+      <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+        <span class="badge" style="color: var(--accent-primary);">SHARED COMBAT VIEW</span>
+        ${
+          isGM
+            ? `<button type="button" class="badge" id="btn-toggle-player-rolls" style="cursor: pointer; color: ${allowPlayerRolls ? 'var(--accent-green)' : 'var(--accent-amber)'};" title="Toggle whether players can roll Attacks, Dodges, Soak & Drain for their owned characters">
+                Player Rolls: ${allowPlayerRolls ? 'ON' : 'GM ONLY'}
+               </button>`
+            : `<span class="badge" style="color: ${allowPlayerRolls ? 'var(--accent-green)' : 'var(--text-muted)'};">${allowPlayerRolls ? 'Your Turn Controls Active' : 'GM Rolling'}</span>`
+        }
+      </div>
+      <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+        ${
+          isPhysicalBody && isAwakened && canRollAttacker
+            ? `<button type="button" class="btn btn-sm" id="btn-inline-project" title="Spawn Astral Form token + persistent VFX">Project Astral</button>`
+            : ''
+        }
+        ${
+          isPhysicalBody && canRollAttacker
+            ? `<button type="button" class="btn btn-sm" id="btn-inline-jackin" title="Spawn Matrix Persona token centered on map object 'Node' + persistent VFX">Jack In (Node)</button>`
+            : ''
+        }
+        ${
+          linkedHostBody && (attacker.astralState === 'projecting' || attacker.type === ENTITY_TYPES.MATRIX) && canRollAttacker
+            ? `<button type="button" class="btn btn-sm btn-danger" id="btn-inline-return" title="Dismiss spawned planar token & clear auras">${attacker.type === ENTITY_TYPES.MATRIX ? 'Jack Out' : 'Return to Body'}</button>`
+            : ''
+        }
+      </div>
+    </div>
+  `;
+
+  const wirePlanarActions = () => {
+    container.querySelector('#btn-toggle-player-rolls')?.addEventListener('click', async () => {
+      await updateDisplayConfig({ allowPlayerCombatRolls: !allowPlayerRolls });
+    });
+    container.querySelector('#btn-inline-project')?.addEventListener('click', async () => {
+      const spawned = await spawnPlanarManifestation(attacker.id, 'astral');
+      if (spawned) {
+        updateRes({ attackerId: spawned.id, attackSource: ATTACK_SOURCES.ASTRAL_COMBAT, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
       }
+    });
+    container.querySelector('#btn-inline-jackin')?.addEventListener('click', async () => {
+      const spawned = await spawnPlanarManifestation(attacker.id, 'matrix');
+      if (spawned) {
+        updateRes({ attackerId: spawned.id, attackSource: ATTACK_SOURCES.MATRIX_CYBER, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
+      }
+    });
+    container.querySelector('#btn-inline-return')?.addEventListener('click', async () => {
+      if (!linkedHostBody) return;
+      await patchEntity(linkedHostBody.id, { inInitiative: true });
+      await deleteEntity(attacker.id);
+      updateRes({ attackerId: linkedHostBody.id, attackSource: ATTACK_SOURCES.RANGED, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
     });
   };
 
   // If using a non-Ranged/Melee source (Spell, Astral, Matrix, Vehicle), render unified header + specialized wizard
   if (activeSource !== ATTACK_SOURCES.RANGED && activeSource !== ATTACK_SOURCES.MELEE) {
     container.innerHTML = `
+      ${planarActionsHtml}
       <div class="status-card" style="margin-bottom: 10px;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
           <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">UNIFIED ATTACK SETUP</strong>
@@ -698,8 +776,11 @@ function renderResolverSubTab(container, state) {
       });
     });
 
+    wirePlanarActions();
     if (defender) {
       renderUnifiedSpecialResolver({
+        canRollAttacker,
+        canRollDefender,
         container: container.querySelector('#unified-special-mount'),
         state,
         encounter,
@@ -757,6 +838,7 @@ function renderResolverSubTab(container, state) {
     forceStun: Boolean(atkParams.modeAdj.forceStun),
     calledShotBypassArmor: res.calledShot,
     isMagicalAttack: Boolean(res.isMagicalAttack),
+    isAntiVehicular: Boolean(res.isAntiVehicular),
     netAttackSuccesses: Math.max(1, netAttackSuccesses),
     soakSuccesses: res.soakResult?.successes || 0
   });
@@ -764,6 +846,7 @@ function renderResolverSubTab(container, state) {
 
 
   container.innerHTML = `
+    ${planarActionsHtml}
     <div class="status-card" style="margin-bottom: 10px;">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">1. ATTACK SETUP &amp; ROLL</strong>
@@ -985,9 +1068,13 @@ function renderResolverSubTab(container, state) {
       `
           : ''
       }
-      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer; color: ${res.isMagicalAttack ? 'var(--accent-purple)' : 'var(--text-primary)'};">
+      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 4px; cursor: pointer; color: ${res.isMagicalAttack ? 'var(--accent-purple)' : 'var(--text-primary)'};">
         <input type="checkbox" id="res-magical-atk" ${res.isMagicalAttack ? 'checked' : ''} />
         Magical / Weapon Focus / Killing Hands Attack (Bypasses Spirit Immunity)
+      </label>
+      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer; color: ${res.isAntiVehicular ? '#38bdf8' : 'var(--text-primary)'};">
+        <input type="checkbox" id="res-anti-veh" ${res.isAntiVehicular ? 'checked' : ''} />
+        Anti-Vehicular / Heavy Weapon (Full Power vs Vehicles — SR3 p. 149)
       </label>
 
       <div style="background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; font-size: 11px;">
@@ -1000,7 +1087,7 @@ function renderResolverSubTab(container, state) {
         </div>
       </div>
 
-      <button type="button" class="btn btn-primary" id="btn-roll-attack" style="width: 100%;" ${state.dicePending || outOfAmmo ? 'disabled' : ''}>
+      <button type="button" class="btn btn-primary" id="btn-roll-attack" style="width: 100%;" ${state.dicePending || outOfAmmo || !canRollAttacker ? 'disabled' : ''}>
         ${
           outOfAmmo
             ? 'OUT OF AMMO — CLICK RELOAD ABOVE'
@@ -1079,7 +1166,7 @@ function renderResolverSubTab(container, state) {
           </div>
         </div>
 
-        <button type="button" class="btn btn-primary" id="btn-roll-defense" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        <button type="button" class="btn btn-primary" id="btn-roll-defense" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
           ROLL DEFENSE (${defParams.totalDice}D6 vs TN ${defParams.effectiveTn})
         </button>
 
@@ -1121,10 +1208,16 @@ function renderResolverSubTab(container, state) {
             ? `
           <div style="padding: 10px; border-radius: 4px; background: rgba(168, 85, 247, 0.14); border: 1px solid var(--accent-purple); text-align: center;">
             <strong style="color: var(--accent-purple); display: block; margin-bottom: 4px;">
-              IMMUNE TO NORMAL WEAPONS (2 × Force ${soakCalc.immunityForce} = ${soakCalc.immunityRating})
+              ${escapeHtml(soakCalc.finalLevelLabel)}
             </strong>
             <span style="font-size: 11px; color: var(--text-primary);">
-              Modified Weapon Power (${atkParams.modeAdj.modifiedPower}) &le; ${soakCalc.immunityRating}. The non-magical attack bounces off harmlessly (0 damage).
+              ${
+                soakCalc.vehicleImmuneStun
+                  ? 'Vehicles have no Stun Condition Monitor and ignore Stun damage (SR3 p. 149).'
+                  : soakCalc.vehicleBounce
+                    ? `Non-anti-vehicular attacks halve Power and drop 1 Damage Level vs Vehicles (SR3 p. 149). Attack bounces off Hardened Vehicle Armor (${soakCalc.effectiveArmor}) with 0 damage.`
+                    : `Modified Weapon Power (${atkParams.modeAdj.modifiedPower}) <= ${soakCalc.immunityRating}. The non-magical attack bounces off harmlessly (0 damage).`
+              }
             </span>
           </div>
         `
@@ -1152,7 +1245,7 @@ function renderResolverSubTab(container, state) {
             </div>
           </div>
 
-          <button type="button" class="btn btn-primary" id="btn-roll-soak" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+          <button type="button" class="btn btn-primary" id="btn-roll-soak" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
             ROLL DAMAGE RESISTANCE (${soakCalc.defenderBody + Math.min(defenderPools.combat?.current ?? 0, Number(res.soakPoolDice) || 0)}D6 vs TN ${soakCalc.resistanceTn})
           </button>
 
@@ -1259,6 +1352,7 @@ function renderResolverSubTab(container, state) {
       recoilComp: wpn.recoilComp,
       ammoType: wpn.ammoType || 'regular',
       isMagicalAttack: inferMagicalAttack(attacker, wpn.name),
+      isAntiVehicular: inferAntiVehicularAttack(wpn.name),
       attackResult: null,
       defenseResult: null,
       soakResult: null,
@@ -1323,7 +1417,9 @@ function renderResolverSubTab(container, state) {
   container.querySelector('#res-friends')?.addEventListener('change', (e) => updateRes({ friendsInMelee: clampInt(e.target.value, 0, 6, 0) }));
   container.querySelector('#res-reach')?.addEventListener('change', (e) => updateRes({ reachDiff: clampInt(e.target.value, -4, 4, 0) }));
   container.querySelector('#res-called-shot')?.addEventListener('change', (e) => updateRes({ calledShot: e.target.checked }));
+  wirePlanarActions();
   container.querySelector('#res-magical-atk')?.addEventListener('change', (e) => updateRes({ isMagicalAttack: e.target.checked }));
+  container.querySelector('#res-anti-veh')?.addEventListener('change', (e) => updateRes({ isAntiVehicular: e.target.checked }));
 
   container.querySelector('#btn-roll-attack')?.addEventListener('click', async () => {
     try {

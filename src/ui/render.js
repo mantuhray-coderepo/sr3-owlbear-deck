@@ -41,10 +41,7 @@ function renderTabBar(container, state) {
   const tabs = [
     { id: TABS.ROSTER, label: 'Roster' },
     { id: TABS.COMBAT, label: 'Combat' },
-    { id: TABS.DICE, label: 'Dice / Log' },
-    { id: TABS.MATRIX, label: 'Matrix' },
-    { id: TABS.ASTRAL, label: 'Astral' },
-    { id: TABS.RIGGING, label: 'Rigging' }
+    { id: TABS.DICE, label: 'Dice / Log' }
   ];
 
   if (state.playerRole === 'GM') {

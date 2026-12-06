@@ -39,10 +39,15 @@ import {
   getDefaultDisplayConfig,
   syncTokenAttachments
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/token-attachments.js';
+import {
+  attachPlanarStatusAura,
+  clearPlanarStatusAuras
+} from 'https://sr3-owlbear-deck.onrender.com/src/integrations/spellcast-fx.js';
 
 const MAX_LOG_ENTRIES = 50;
 const MAX_SCENE_ENTITIES = 60;
 let attachmentTimer = null;
+let lastAutoFocusedActiveId = '';
 
 /**
  * Displays a safe, user-facing error notification via Owlbear Rodeo SDK
@@ -108,6 +113,7 @@ export function getEncounterState(state = getState()) {
       ...(raw.displayConfig || {})
     },
     entities: Array.isArray(raw.entities) ? raw.entities : [],
+    combatSession: raw.combatSession && typeof raw.combatSession === 'object' ? raw.combatSession : null,
     rollLog
   };
 }
@@ -120,7 +126,8 @@ function serializeEncounterPayload(encounter) {
     environment: encounter.environment,
     matrixHost: encounter.matrixHost,
     displayConfig: encounter.displayConfig,
-    entities: encounter.entities
+    entities: encounter.entities,
+    combatSession: encounter.combatSession || null
   };
 }
 
@@ -209,6 +216,91 @@ export async function setActiveCombatant(entityId) {
   });
 }
 
+export async function updateCombatSession(patch) {
+  const state = getState();
+  if (!state.sceneReady) return;
+  const encounter = getEncounterState(state);
+  const allowPlayers = encounter.displayConfig?.allowPlayerCombatRolls !== false;
+
+  if (!isGM(state)) {
+    if (!allowPlayers) return;
+    const current = encounter.combatSession || state.combatResolver || {};
+    const atkEnt = encounter.entities.find((e) => e.id === (patch.attackerId || current.attackerId));
+    const defEnt = encounter.entities.find((e) => e.id === (patch.defenderId || current.defenderId));
+    const controlsEither =
+      canControlEntity(state, atkEnt) || canControlEntity(state, defEnt);
+    if (!controlsEither) return;
+  }
+
+  const nextSession = {
+    ...(encounter.combatSession || state.combatResolver || {}),
+    ...patch
+  };
+
+  setState({ combatResolver: nextSession });
+  await OBR.scene.setMetadata({
+    [SCENE_METADATA_KEY]: serializeEncounterPayload({
+      ...encounter,
+      combatSession: nextSession
+    })
+  });
+}
+
+export async function focusCameraOnToken(tokenId) {
+  if (!tokenId) return;
+  const state = getState();
+  if (!state.sceneReady) return;
+  const token = state.items.find((i) => i.id === tokenId);
+  if (!token || !token.position) return;
+
+  try {
+    const dpi = await OBR.scene.grid.getDpi();
+    const pad = dpi * 3.5;
+    const x = Number(token.position.x) || 0;
+    const y = Number(token.position.y) || 0;
+    await OBR.viewport.animateToBounds({
+      min: { x: x - pad, y: y - pad },
+      max: { x: x + pad, y: y + pad },
+      center: { x, y },
+      width: pad * 2,
+      height: pad * 2
+    });
+  } catch (err) {
+    console.warn('[SR3 Tactical] Camera focus skipped:', err);
+  }
+}
+
+function maybeAutoFocusActiveCombatant(meta) {
+  const state = getState();
+  if (!state.sceneReady) return;
+  const encounter = getEncounterState({ ...state, sceneMetadata: meta });
+  if (encounter.displayConfig?.autoFocusCamera === false) return;
+
+  const activeId = encounter.activeCombatantId || '';
+  if (!activeId || activeId === lastAutoFocusedActiveId) return;
+  lastAutoFocusedActiveId = activeId;
+
+  const activeEnt = encounter.entities.find((e) => e.id === activeId);
+  if (!activeEnt || !activeEnt.tokenId) return;
+
+  const hostEnt = activeEnt.linkedHostId
+    ? encounter.entities.find((e) => e.id === activeEnt.linkedHostId)
+    : null;
+
+  const effectiveOwnerId = activeEnt.ownerId || hostEnt?.ownerId || '';
+  const isPcOrPcLinked =
+    activeEnt.type === ENTITY_TYPES.PC ||
+    hostEnt?.type === ENTITY_TYPES.PC ||
+    Boolean(effectiveOwnerId);
+
+  if (!isPcOrPcLinked) return;
+
+  // Scope: Only pan camera for the GM and the entity's owner
+  if (isGM(state) || (effectiveOwnerId && effectiveOwnerId === state.playerId)) {
+    focusCameraOnToken(activeEnt.tokenId);
+  }
+}
+
 export function getSceneRollLog(state = getState()) {
   return getEncounterState(state).rollLog;
 }
@@ -284,11 +376,16 @@ async function syncTokensFromEntities(entities) {
   const linked = entities.filter((e) => e.tokenId);
   if (linked.length === 0) return;
 
+  const gm = isGM(getState());
   const byTokenId = new Map(linked.map((e) => [e.tokenId, e]));
   await OBR.scene.items.updateItems(Array.from(byTokenId.keys()), (items) => {
     for (const item of items) {
       if (byTokenId.has(item.id)) {
-        item.metadata[ITEM_METADATA_KEY] = byTokenId.get(item.id);
+        const ent = byTokenId.get(item.id);
+        item.metadata[ITEM_METADATA_KEY] = ent;
+        if (gm && typeof ent.isVisible === 'boolean') {
+          item.visible = ent.isVisible;
+        }
       }
     }
   });
@@ -547,6 +644,85 @@ export async function spawnPlanarManifestation(hostId, mode = 'astral') {
   spawned.derived = derived;
   spawned.pools = derived.pools;
 
+  // Clone map token for Astral Form (adjacent to meat body) or Matrix Persona (centered on "Node")
+  const vfxEnabled = encounter.displayConfig?.enableSpellcastFx !== false;
+  const hostToken = host.tokenId ? state.items.find((i) => i.id === host.tokenId) : null;
+  const templateToken =
+    mode === 'matrix' && host.matrixTokenId
+      ? state.items.find((i) => i.id === host.matrixTokenId) || hostToken
+      : hostToken;
+
+  let clonedTokenPos = null;
+  if (templateToken) {
+    try {
+      const dpi = await OBR.scene.grid.getDpi();
+      let targetPos = {
+        x: (Number(hostToken?.position?.x ?? templateToken.position?.x) || 0) + dpi,
+        y: Number(hostToken?.position?.y ?? templateToken.position?.y) || 0
+      };
+
+      if (mode === 'matrix') {
+        const nodeItem = state.items.find((i) => {
+          const nm = String(i.name || '').trim().toLowerCase();
+          const txt = String(i.text?.plainText || '').trim().toLowerCase();
+          return nm === 'node' || txt === 'node';
+        });
+        if (nodeItem && nodeItem.position) {
+          targetPos = {
+            x: Number(nodeItem.position.x) || 0,
+            y: Number(nodeItem.position.y) || 0
+          };
+        }
+      }
+
+      const cloneId = crypto.randomUUID
+        ? crypto.randomUUID()
+        : `sr3_tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      const clonedToken = {
+        ...JSON.parse(JSON.stringify(templateToken)),
+        id: cloneId,
+        name: spawned.name,
+        position: targetPos,
+        visible: true,
+        createdUserId: host.ownerId || templateToken.createdUserId || state.playerId,
+        metadata: {
+          ...(templateToken.metadata || {}),
+          [ITEM_METADATA_KEY]: spawned
+        }
+      };
+
+      await OBR.scene.items.addItems([clonedToken]);
+      spawned.tokenId = cloneId;
+      spawned.spawnedTokenId = cloneId;
+      clonedTokenPos = targetPos;
+
+      await attachPlanarStatusAura({
+        hostId: host.id,
+        tokenId: cloneId,
+        tokenName: spawned.name,
+        position: targetPos,
+        mode: mode === 'matrix' ? 'matrix_persona' : 'astral_form',
+        gmOnly: !spawned.isVisible,
+        enabled: vfxEnabled
+      });
+    } catch (err) {
+      console.warn('[SR3 Tactical] Failed to clone planar token:', err);
+    }
+  }
+
+  if (hostToken) {
+    await attachPlanarStatusAura({
+      hostId: host.id,
+      tokenId: hostToken.id,
+      tokenName: host.name,
+      position: hostToken.position || { x: 0, y: 0 },
+      mode: mode === 'matrix' ? 'matrix_meat' : 'astral_meat',
+      gmOnly: !host.isVisible,
+      enabled: vfxEnabled
+    });
+  }
+
   const nextEntities = encounter.entities.map((e) =>
     e.id === host.id
       ? {
@@ -566,6 +742,22 @@ export async function spawnPlanarManifestation(hostId, mode = 'astral') {
       entities: nextEntities
     })
   });
+
+  if (mode === 'matrix' && clonedTokenPos) {
+    try {
+      const dpi = await OBR.scene.grid.getDpi();
+      const pad = dpi * 3.5;
+      await OBR.viewport.animateToBounds({
+        min: { x: clonedTokenPos.x - pad, y: clonedTokenPos.y - pad },
+        max: { x: clonedTokenPos.x + pad, y: clonedTokenPos.y + pad },
+        center: clonedTokenPos,
+        width: pad * 2,
+        height: pad * 2
+      });
+    } catch {
+      // ignore viewport error
+    }
+  }
 
   return spawned;
 }
@@ -647,7 +839,14 @@ export async function deleteEntity(entityId) {
     })
   });
 
-  if (target?.tokenId) {
+  if (target?.spawnedTokenId) {
+    try {
+      await OBR.scene.items.deleteItems([target.spawnedTokenId]);
+    } catch (err) {
+      console.warn('[SR3 Tactical] Failed to delete spawned planar token:', err);
+    }
+    await clearPlanarStatusAuras(target.linkedHostId || target.id);
+  } else if (target?.tokenId) {
     await OBR.scene.items.updateItems([target.tokenId], (items) => {
       for (const item of items) {
         delete item.metadata[ITEM_METADATA_KEY];
@@ -1080,6 +1279,7 @@ export function initOBRSync() {
     OBR.scene.onMetadataChange((updatedMeta) => {
       setState({ sceneMetadata: updatedMeta });
       scheduleAttachmentSync();
+      maybeAutoFocusActiveCombatant(updatedMeta);
     });
   });
 }

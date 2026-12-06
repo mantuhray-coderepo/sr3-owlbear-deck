@@ -144,6 +144,24 @@ export function getImmunityToNormalWeapons(defender) {
   };
 }
 
+export function inferAntiVehicularAttack(weaponName = '') {
+  const lower = String(weaponName || '').toLowerCase();
+  return (
+    lower.includes('rocket') ||
+    lower.includes('missile') ||
+    lower.includes('cannon') ||
+    lower.includes('lmg') ||
+    lower.includes('mmg') ||
+    lower.includes('hmg') ||
+    lower.includes('minigun') ||
+    lower.includes('vindicator') ||
+    lower.includes('turret') ||
+    lower.includes('anti-veh') ||
+    lower.includes('panther') ||
+    lower.includes('grenade')
+  );
+}
+
 export function inferMagicalAttack(attacker, weaponName = '') {
   const lower = String(weaponName || '').toLowerCase();
   if (
@@ -302,48 +320,70 @@ export function calculateDamageAndSoak({
   forceStun = false,
   calledShotBypassArmor = false,
   isMagicalAttack = false,
+  isAntiVehicular = false,
   netAttackSuccesses = 1,
   soakSuccesses = 0
 }) {
   const totalArmorMod = (Number(armorMod) || 0) + (attackType === 'ranged' ? Number(ammoArmorMod) || 0 : 0);
   const effectiveBaseDamageType = attackType === 'ranged' && forceStun ? 'stun' : baseDamageType;
+  const isVehicle = defender?.type === ENTITY_TYPES.VEHICLE;
+
+  // SR3 p. 149: Vehicles ignore Stun damage and halve Power / drop 1 Damage Level vs non-anti-vehicular attacks
+  let effectivePower = Number(modifiedPower) || 1;
+  let effectiveBaseLevelIdx = Number(modifiedLevelIndex) || 1;
+  let vehicleReduced = false;
+
+  if (isVehicle && !isAntiVehicular) {
+    effectivePower = Math.floor(effectivePower / 2);
+    effectiveBaseLevelIdx = Math.max(0, effectiveBaseLevelIdx - 1);
+    vehicleReduced = true;
+  }
 
   const immunity = getImmunityToNormalWeapons(defender);
   const immunityActive = immunity.hasImmunity && !isMagicalAttack;
   const effectiveImmunityRating = immunityActive
     ? Math.max(0, immunity.rating + totalArmorMod)
     : 0;
-  const autoSoakSuccesses = immunityActive ? Math.floor(effectiveImmunityRating / 2) : 0;
 
-  const immuneToAttack = immunityActive && modifiedPower <= effectiveImmunityRating;
-
-  const standardRawArmor =
-    attackType === 'melee'
-      ? Number(defender?.armor?.impact) || Number(defender?.vehicle?.armor) || 0
-      : Number(defender?.armor?.ballistic) || Number(defender?.vehicle?.armor) || 0;
+  const standardRawArmor = isVehicle
+    ? Number(defender?.vehicle?.armor) || 0
+    : attackType === 'melee'
+      ? Number(defender?.armor?.impact) || 0
+      : Number(defender?.armor?.ballistic) || 0;
 
   const rawArmor = immunityActive ? immunity.rating : standardRawArmor;
-
   const effectiveArmor = immunityActive
     ? effectiveImmunityRating
-    : calledShotBypassArmor
+    : calledShotBypassArmor && !isVehicle
       ? 0
       : Math.max(0, standardRawArmor + totalArmorMod);
+
+  // Hardened armor auto-successes apply to both Immunity to Normal Weapons and Vehicle Armor (SR3 p. 149)
+  const autoSoakSuccesses = immunityActive
+    ? Math.floor(effectiveImmunityRating / 2)
+    : isVehicle
+      ? Math.floor(effectiveArmor / 2)
+      : 0;
+
+  const vehicleImmuneStun = isVehicle && effectiveBaseDamageType === 'stun';
+  const vehicleBounce = isVehicle && (effectiveBaseLevelIdx <= 0 || effectivePower <= effectiveArmor);
+  const immuneToAttack = (immunityActive && effectivePower <= effectiveImmunityRating) || vehicleImmuneStun || vehicleBounce;
 
   const convertedToStun =
     !immuneToAttack &&
     !immunityActive &&
+    !isVehicle &&
     effectiveBaseDamageType === 'physical' &&
-    effectiveArmor >= modifiedPower;
+    effectiveArmor >= effectivePower;
   const finalDamageType = convertedToStun ? 'stun' : effectiveBaseDamageType;
 
   const extraNetSuccesses = Math.max(0, netAttackSuccesses - 1);
   const stageUpSteps = Math.floor(extraNetSuccesses / 2);
 
-  const virtualLevelIdx = modifiedLevelIndex + stageUpSteps;
+  const virtualLevelIdx = effectiveBaseLevelIdx + stageUpSteps;
   const overflowPowerSteps = Math.max(0, virtualLevelIdx - 4);
   const stagedLevelIdx = Math.min(4, virtualLevelIdx);
-  const stagedPower = modifiedPower + overflowPowerSteps;
+  const stagedPower = effectivePower + overflowPowerSteps;
 
   const resistanceTn = Math.max(2, stagedPower - effectiveArmor);
 
@@ -354,10 +394,30 @@ export function calculateDamageAndSoak({
   const finalLevel = DAMAGE_LEVELS[finalLevelIdx];
   const boxesToApply = immuneToAttack ? 0 : DAMAGE_BOXES[finalLevel] || 0;
 
-  const defenderBody =
-    Number(defender?.attributes?.body) || Number(defender?.vehicle?.body) || 1;
+  const defenderBody = isVehicle
+    ? Math.max(1, Number(defender?.vehicle?.body) || 3)
+    : Math.max(1, Number(defender?.attributes?.body) || 1);
+
+  const crashTestRequired =
+    isVehicle &&
+    boxesToApply > 0 &&
+    (boxesToApply >= 6 || (Number(defender?.condition?.physical) || 0) + boxesToApply >= 10);
+
+  let finalLevelLabel = DAMAGE_LABELS[finalLevel] || 'No Damage';
+  if (vehicleImmuneStun) {
+    finalLevelLabel = 'IMMUNE (Vehicles Ignore Stun)';
+  } else if (vehicleBounce) {
+    finalLevelLabel = `BOUNCED (Veh Power ${effectivePower} <= Armor ${effectiveArmor})`;
+  } else if (immuneToAttack) {
+    finalLevelLabel = 'IMMUNE (Power <= 2×Force)';
+  }
 
   return {
+    isVehicle,
+    vehicleReduced,
+    vehicleBounce,
+    vehicleImmuneStun,
+    crashTestRequired,
     immunityActive,
     immunityForce: immunity.force,
     immunityRating: effectiveImmunityRating,
@@ -373,7 +433,7 @@ export function calculateDamageAndSoak({
     defenderBody,
     totalSoakSuccesses,
     finalLevel,
-    finalLevelLabel: immuneToAttack ? 'IMMUNE (Power <= 2×Force)' : DAMAGE_LABELS[finalLevel] || 'No Damage',
+    finalLevelLabel,
     boxesToApply
   };
 }

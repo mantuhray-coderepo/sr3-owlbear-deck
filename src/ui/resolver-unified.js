@@ -49,7 +49,9 @@ export function renderUnifiedSpecialResolver({
   defender,
   sourceId,
   res,
-  updateRes
+  updateRes,
+  canRollAttacker = true,
+  canRollDefender = true
 }) {
   const atkPools = computeDerivedStats(attacker).pools || {};
   const defPools = computeDerivedStats(defender).pools || {};
@@ -187,7 +189,7 @@ export function renderUnifiedSpecialResolver({
           <div style="color: var(--text-muted); font-family: var(--font-mono); font-size: 10px;">${spellParams.breakdown.join(' • ')}</div>
         </div>
 
-        <button type="button" class="btn btn-primary" id="btn-u-cast" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        <button type="button" class="btn btn-primary" id="btn-u-cast" style="width: 100%;" ${state.dicePending || !canRollAttacker ? 'disabled' : ''}>
           CAST ${escapeHtml((res.spellName || 'SPELL').toUpperCase())} (${spellParams.totalCastDice}D6 vs TN ${spellParams.effectiveTn})
         </button>
 
@@ -218,7 +220,7 @@ export function renderUnifiedSpecialResolver({
               <input type="number" min="0" max="20" class="form-control" id="u-def-pool" value="${Math.max(0, Number(res.defenderPoolDice) || 0)}" />
             </div>
             <div class="form-group" style="justify-content: flex-end;">
-              <button type="button" class="btn btn-primary" id="btn-u-spell-def" style="margin-top: 14px;" ${state.dicePending ? 'disabled' : ''}>
+              <button type="button" class="btn btn-primary" id="btn-u-spell-def" style="margin-top: 14px;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
                 ${Number(res.defenderPoolDice) > 0 ? `Roll Spell Defense (${res.defenderPoolDice}D6 vs TN ${spellParams.force})` : 'Skip Defense (0 Dice)'}
               </button>
             </div>
@@ -252,7 +254,7 @@ export function renderUnifiedSpecialResolver({
             • <strong>Resist:</strong> ${spellDamage.resistanceDice}D6 (${spellDamage.resistanceAttrLabel}) vs TN ${spellDamage.resistanceTn}
           </div>
 
-          <button type="button" class="btn btn-primary" id="btn-u-spell-soak" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+          <button type="button" class="btn btn-primary" id="btn-u-spell-soak" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
             ROLL TARGET RESISTANCE (${spellDamage.resistanceDice}D6 vs TN ${spellDamage.resistanceTn})
           </button>
 
@@ -297,7 +299,7 @@ export function renderUnifiedSpecialResolver({
               <input type="number" min="0" max="${availSpellPool}" class="form-control" id="u-drain-pool" value="${clampedDrainPool}" />
             </div>
           </div>
-          <button type="button" class="btn btn-primary" id="btn-u-drain" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+          <button type="button" class="btn btn-primary" id="btn-u-drain" style="width: 100%;" ${state.dicePending || !canRollAttacker ? 'disabled' : ''}>
             ROLL DRAIN RESISTANCE (${casterWil + clampedDrainPool}D6 vs TN ${drainOutcome.effectiveDrainTn})
           </button>
           ${
@@ -509,7 +511,7 @@ export function renderUnifiedSpecialResolver({
           </div>
         </div>
 
-        <button type="button" class="btn btn-primary" id="btn-u-ast-atk" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        <button type="button" class="btn btn-primary" id="btn-u-ast-atk" style="width: 100%;" ${state.dicePending || !canRollAttacker ? 'disabled' : ''}>
           RESOLVE ASTRAL STRIKE (${(Number(res.skillRating) || 1) + (Number(res.astralWeaponFocus) || 0) + clampedAtkPool}D6 vs TN 4)
         </button>
 
@@ -522,7 +524,7 @@ export function renderUnifiedSpecialResolver({
             </div>
             ${
               netSucc > 0
-                ? `<button type="button" class="btn btn-sm btn-primary" id="btn-u-ast-soak" style="width: 100%; margin-top: 4px;" ${state.dicePending ? 'disabled' : ''}>
+                ? `<button type="button" class="btn btn-sm btn-primary" id="btn-u-ast-soak" style="width: 100%; margin-top: 4px;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
                     Roll Astral Resistance (${defAstral.astralBody}D6 vs TN ${astralDmg.resistanceTn})
                    </button>`
                 : `<span class="badge" style="color: var(--accent-green);">Astral Attack Evaded / Tied</span>`
@@ -680,7 +682,7 @@ export function renderUnifiedSpecialResolver({
           </div>
         </div>
 
-        <button type="button" class="btn btn-primary" id="btn-u-mat-atk" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        <button type="button" class="btn btn-primary" id="btn-u-mat-atk" style="width: 100%;" ${state.dicePending || !canRollAttacker ? 'disabled' : ''}>
           ROLL CYBERCOMBAT (${atkDice}D6 vs TN ${atkTn} | Def ${defDice}D6 vs TN ${defTn})
         </button>
 
@@ -704,7 +706,7 @@ export function renderUnifiedSpecialResolver({
                   <input type="number" min="0" max="${availDefPool}" class="form-control" id="u-soak-pool" value="${clampedSoakPool}" ${!outcome.allowHackingPool ? 'disabled' : ''} />
                 </div>
               </div>
-              <button type="button" class="btn btn-sm btn-primary" id="btn-u-mat-soak" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-u-mat-soak" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
                 Roll Matrix Resistance (${outcome.baseResistanceDice + clampedSoakPool}D6 vs TN ${outcome.resistanceTn})
               </button>
             `
@@ -820,6 +822,7 @@ export function renderUnifiedSpecialResolver({
       modifiedPower: Number(String(res.damageCode || '10S').match(/^(\d+)/)?.[1]) || 10,
       modifiedLevelIndex: ['None', 'L', 'M', 'S', 'D'].indexOf((String(res.damageCode || '10S').match(/([LMSD])/i)?.[1] || 'S').toUpperCase()),
       baseDamageType: 'physical',
+      isAntiVehicular: true,
       netAttackSuccesses: Math.max(1, netSucc),
       soakSuccesses: res.soakResult?.successes || 0
     });
@@ -887,7 +890,7 @@ export function renderUnifiedSpecialResolver({
         `
         }
 
-        <button type="button" class="btn btn-primary" id="btn-u-veh-atk" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        <button type="button" class="btn btn-primary" id="btn-u-veh-atk" style="width: 100%;" ${state.dicePending || !canRollAttacker ? 'disabled' : ''}>
           ${isRam ? `ROLL RAM ATTACK (${gunCalc.totalDice}D6 vs TN ${Math.max(2, gunCalc.prof.handling)})` : `ROLL SENSOR GUNNERY (${gunCalc.totalDice}D6 vs TN ${gunCalc.effectiveTn})`}
         </button>
 
@@ -900,7 +903,7 @@ export function renderUnifiedSpecialResolver({
             </div>
             ${
               netSucc > 0
-                ? `<button type="button" class="btn btn-sm btn-primary" id="btn-u-veh-soak" style="width: 100%; margin-top: 4px;" ${state.dicePending ? 'disabled' : ''}>
+                ? `<button type="button" class="btn btn-sm btn-primary" id="btn-u-veh-soak" style="width: 100%; margin-top: 4px;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
                     Roll Target Resistance (${defBody}D6 vs TN ${activeTn})
                    </button>`
                 : `<span class="badge" style="color: var(--accent-green);">Evaded / Missed</span>`
