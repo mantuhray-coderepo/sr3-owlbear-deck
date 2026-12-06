@@ -1107,6 +1107,8 @@ export function renderUnifiedSpecialResolver({
     const defBody = defender.type === ENTITY_TYPES.VEHICLE
       ? Math.max(1, Number(defender.vehicle?.body) || 3)
       : Math.max(1, Number(defender.attributes?.body) || 4);
+    const defSoakAvail = !defProf ? Number(defPools.combat?.current) || 0 : 0;
+    const clampedVehSoakPool = Math.min(defSoakAvail, Math.max(0, Number(res.soakPoolDice) || 0));
 
     container.innerHTML = `
       <div class="status-card" style="margin-bottom: 10px;">
@@ -1230,10 +1232,7 @@ export function renderUnifiedSpecialResolver({
 
       ${
         res.attackResult && res.defenseResult && netSucc > 0
-          ? (() => {
-              const defSoakAvail = !defProf ? Number(defPools.combat?.current) || 0 : 0;
-              const clampedVehSoakPool = Math.min(defSoakAvail, Math.max(0, Number(res.soakPoolDice) || 0));
-              return `
+          ? `
         <div class="status-card">
           <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-secondary); display: block; margin-bottom: 8px;">
             3. HULL / DAMAGE RESISTANCE (${isRam ? `${ramDmg.stagedPower}${ramDmg.stagedLevel}` : `${gunDmg.stagedPower}${gunDmg.stagedLevel}`})
@@ -1256,8 +1255,7 @@ export function renderUnifiedSpecialResolver({
           }
           <button type="button" class="btn btn-primary" id="btn-u-veh-soak" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
             ROLL TARGET RESISTANCE (${defBody + clampedVehSoakPool}D6 vs TN ${activeTn})
-          </button>`;
-            })()
+          </button>
           ${
             res.soakResult
               ? `
