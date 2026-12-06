@@ -4,7 +4,9 @@ import {
   ATTACK_SOURCE_LABELS,
   getEntityPlaneInfo,
   getLegalAttackSources,
-  getLegalTargets
+  getLegalTargets,
+  isMagicalEntity,
+  isSpiritEntity
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/attack-legality.js';
 import { renderUnifiedSpecialResolver } from 'https://sr3-owlbear-deck.onrender.com/src/ui/resolver-unified.js';
 /**
@@ -156,6 +158,53 @@ function renderInitiativeSubTab(container, state) {
               modBadges.push(`<span class="badge">Env +${mods.env.totalVisualTn}</span>`);
             }
 
+            const plane = getEntityPlaneInfo(c);
+            const isSpirit = isSpiritEntity(c);
+            const isMagical = isMagicalEntity(c);
+            const isLockedAstralProjection = Boolean(c.linkedHostId) && c.astralState === 'projecting';
+
+            let planarControlHtml = '';
+            if (isSpirit) {
+              const mat = plane.isMaterialized;
+              planarControlHtml = `
+                <button
+                  type="button"
+                  class="badge"
+                  data-toggle-materialize="${escapeHtml(c.id)}"
+                  style="cursor: ${canControl ? 'pointer' : 'default'}; color: ${mat ? 'var(--accent-amber)' : 'var(--accent-purple)'}; border-color: ${mat ? 'var(--accent-amber)' : 'var(--accent-purple)'};"
+                  title="${mat ? 'Materialized (Dual-Natured, Physical Init, Immunity to Normal Weapons). Click to Dematerialize to Astral Space.' : 'Unmaterialized in Astral Space (INT+20+1D6 Init, Astral targets only). Click to Materialize.'}"
+                  ${!canControl ? 'disabled' : ''}
+                >
+                  ${mat ? 'MAT [DUAL]' : 'ASTRAL'}
+                </button>
+              `;
+            } else if (isMagical) {
+              if (isLockedAstralProjection) {
+                planarControlHtml = `<span class="badge" style="color: var(--accent-purple); border-color: var(--accent-purple);" title="Spawned Astral Projection (Astral Plane Only)">ASTRAL</span>`;
+              } else {
+                const curState = plane.mode === 'astral' ? 'projecting' : plane.mode === 'dual' ? 'perceiving' : 'physical';
+                const stateColor =
+                  curState === 'projecting'
+                    ? 'var(--accent-purple)'
+                    : curState === 'perceiving'
+                      ? 'var(--accent-primary)'
+                      : 'var(--text-muted)';
+                planarControlHtml = `
+                  <select
+                    class="badge"
+                    data-init-plane="${escapeHtml(c.id)}"
+                    style="cursor: ${canControl ? 'pointer' : 'default'}; color: ${stateColor}; border-color: ${stateColor}; padding: 1px 4px; background: var(--bg-input);"
+                    title="Planar State: PHYS (Physical Only), DUAL (Astral Perception / Dual-Natured), ASTRAL (Projecting, INT+20+1D6 Init)"
+                    ${!canControl ? 'disabled' : ''}
+                  >
+                    <option value="physical" ${curState === 'physical' ? 'selected' : ''}>PHYS</option>
+                    <option value="perceiving" ${curState === 'perceiving' ? 'selected' : ''}>DUAL</option>
+                    <option value="projecting" ${curState === 'projecting' ? 'selected' : ''}>ASTRAL</option>
+                  </select>
+                `;
+              }
+            }
+
             const initDiceFormula = `${c._profile.effectiveBase}+${c._profile.dice}D6`;
             const initFormulaTooltip =
               c._profile.effectiveBase !== c._profile.base
@@ -175,6 +224,7 @@ function renderInitiativeSubTab(container, state) {
                   </div>
 
                   <div class="entity-meta-pills">
+                    ${planarControlHtml}
                     ${modBadges.join('')}
                     ${
                       isGM
@@ -351,6 +401,29 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
+  container.querySelectorAll('[data-toggle-materialize]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.toggleMaterialize;
+      await patchEntity(id, (curr) => {
+        const nextState = curr.astralState === 'projecting' ? 'perceiving' : 'projecting';
+        return { ...curr, astralState: nextState };
+      });
+    });
+  });
+
+  container.querySelectorAll('[data-init-plane]').forEach((sel) => {
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    sel.addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const id = sel.dataset.initPlane;
+      const nextState = ['physical', 'perceiving', 'projecting'].includes(sel.value)
+        ? sel.value
+        : 'physical';
+      await patchEntity(id, { astralState: nextState });
+    });
+  });
+
   container.querySelectorAll('[data-pool-id]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -365,11 +438,17 @@ function renderInitiativeSubTab(container, state) {
   container.querySelectorAll('[data-quick-attack]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
+      const atkEnt = allEntities.find((ent) => ent.id === btn.dataset.quickAttack);
+      const legalSrcs = getLegalAttackSources(atkEnt);
+      const nextSrc = legalSrcs[0] || ATTACK_SOURCES.RANGED;
       setState({
         combatSubTab: COMBAT_SUBTABS.RESOLVER,
         combatResolver: {
           ...state.combatResolver,
           attackerId: btn.dataset.quickAttack,
+          attackSource: nextSrc,
+          attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+          defenderMode: nextSrc === ATTACK_SOURCES.MELEE ? 'opposed' : 'dodge',
           stage: 'setup',
           attackResult: null,
           defenseResult: null,
