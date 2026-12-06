@@ -284,6 +284,14 @@ function renderEntityTypeFields(entity) {
     <div class="form-row">
       <div class="form-group"><label>Base Init Dice (Default 1)</label><input type="number" min="1" max="5" class="form-control" name="initiativeDice" value="${entity.initiativeDice ?? 1}" /></div>
       <div class="form-group"><label>VCR Rating (0-3)</label><input type="number" min="0" max="3" class="form-control" name="rig_vcrRating" value="${rig.vcrRating ?? 0}" /></div>
+      <div class="form-group">
+        <label>Planar / Astral State</label>
+        <select class="form-control" name="astralState">
+          <option value="physical" ${(entity.astralState || 'physical') === 'physical' ? 'selected' : ''}>Physical Only</option>
+          <option value="perceiving" ${entity.astralState === 'perceiving' || entity.astralState === 'dual' ? 'selected' : ''}>Dual-Active / Materialized</option>
+          <option value="projecting" ${entity.astralState === 'projecting' ? 'selected' : ''}>Astral Only / Unmaterialized</option>
+        </select>
+      </div>
     </div>
     ${renderWeaponsEditor(entity.weapons)}
     ${renderEnhancementsEditor(entity.enhancements)}
@@ -602,6 +610,8 @@ function renderEntityFormModal(container, state, draftEntity) {
       updated.skills = sanitizeText(fd.get('skills'), 600, '');
       updated.powersOrSpells = sanitizeText(fd.get('powersOrSpells'), 800, '');
       updated.initiativeDice = clampInt(fd.get('initiativeDice'), 1, 5, 1);
+      const rawAstral = String(fd.get('astralState') || 'physical');
+      updated.astralState = ['physical', 'perceiving', 'projecting'].includes(rawAstral) ? rawAstral : 'physical';
       updated.armor = {
         ballistic: clampInt(fd.get('ar_ballistic'), 0, 30, 0),
         impact: clampInt(fd.get('ar_impact'), 0, 30, 0)
