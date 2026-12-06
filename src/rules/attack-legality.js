@@ -31,39 +31,163 @@ const LEVEL_CODES = ['0', 'L', 'M', 'S', 'D'];
 const LEVEL_BOXES = [0, 1, 3, 6, 10];
 
 /**
+ * Identifies whether an entity is a Spirit, Elemental, or Watcher that toggles
+ * between Unmaterialized (Astral Only) and Materialized (Dual-Natured).
+ */
+export function isSpiritEntity(entity) {
+  if (!entity || entity.type !== ENTITY_TYPES.CRITTER) return false;
+  const meta = String(entity.metatype || '');
+  const powers = String(entity.powersOrSpells || '');
+  const name = String(entity.name || '');
+  return (
+    /spirit|elemental|watcher/i.test(meta) ||
+    /materializ|astral form/i.test(powers) ||
+    /\b(spirit|elemental|watcher)\b/i.test(name)
+  );
+}
+
+/**
+ * Identifies whether an entity is magical / astrally capable and should expose
+ * planar state controls on Initiative cards.
+ */
+export function isMagicalEntity(entity) {
+  if (!entity) return false;
+  if (
+    entity.type === ENTITY_TYPES.VEHICLE ||
+    entity.type === ENTITY_TYPES.MATRIX ||
+    entity.type === ENTITY_TYPES.IC
+  ) {
+    return false;
+  }
+  const magic = Number(entity.attributes?.magic) || 0;
+  const state = String(entity.astralState || 'physical');
+  const powers = String(entity.powersOrSpells || '');
+  return (
+    magic > 0 ||
+    isSpiritEntity(entity) ||
+    state === 'perceiving' ||
+    state === 'dual' ||
+    state === 'projecting' ||
+    /dual[\s-]?natured/i.test(powers)
+  );
+}
+
+/**
  * Determines an entity's active planar presence under SR3 rules:
  * - matrix: Matrix Persona or IC
- * - astral: Astrally projecting mage or purely astral spirit (no physical presence)
- * - dual: Astrally perceiving mage, dual-natured critter, or materialized spirit
  * - vehicle: Inanimate physical vehicle or drone (immune to Mana spells)
+ * - astral: Astrally projecting mage or unmaterialized spirit (no physical presence)
+ * - dual: Astrally perceiving mage/adept, dual-natured critter, or materialized spirit
  * - physical: Standard mundane or non-perceiving physical entity
  */
 export function getEntityPlaneInfo(entity) {
   if (!entity) {
-    return { mode: 'physical', hasPhysical: true, hasAstral: false, isMatrix: false, isLiving: true, badge: 'PHYS' };
+    return {
+      mode: 'physical',
+      hasPhysical: true,
+      hasAstral: false,
+      isMatrix: false,
+      isLiving: true,
+      isSpirit: false,
+      isMaterialized: false,
+      badge: 'PHYS'
+    };
   }
 
   if (entity.type === ENTITY_TYPES.MATRIX || entity.type === ENTITY_TYPES.IC) {
-    return { mode: 'matrix', hasPhysical: false, hasAstral: false, isMatrix: true, isLiving: false, badge: 'MATRIX' };
+    return {
+      mode: 'matrix',
+      hasPhysical: false,
+      hasAstral: false,
+      isMatrix: true,
+      isLiving: false,
+      isSpirit: false,
+      isMaterialized: false,
+      badge: 'MATRIX'
+    };
   }
 
   if (entity.type === ENTITY_TYPES.VEHICLE) {
-    return { mode: 'vehicle', hasPhysical: true, hasAstral: false, isMatrix: false, isLiving: false, badge: 'VEH' };
+    return {
+      mode: 'vehicle',
+      hasPhysical: true,
+      hasAstral: false,
+      isMatrix: false,
+      isLiving: false,
+      isSpirit: false,
+      isMaterialized: false,
+      badge: 'VEH'
+    };
+  }
+
+  const spirit = isSpiritEntity(entity);
+
+  if (spirit) {
+    if (entity.astralState === 'projecting') {
+      return {
+        mode: 'astral',
+        hasPhysical: false,
+        hasAstral: true,
+        isMatrix: false,
+        isLiving: true,
+        isSpirit: true,
+        isMaterialized: false,
+        badge: 'ASTRAL'
+      };
+    }
+    // Materialized spirits are always Dual-Natured in SR3
+    return {
+      mode: 'dual',
+      hasPhysical: true,
+      hasAstral: true,
+      isMatrix: false,
+      isLiving: true,
+      isSpirit: true,
+      isMaterialized: true,
+      badge: 'MAT/DUAL'
+    };
   }
 
   if (entity.astralState === 'projecting') {
-    return { mode: 'astral', hasPhysical: false, hasAstral: true, isMatrix: false, isLiving: true, badge: 'ASTRAL' };
+    return {
+      mode: 'astral',
+      hasPhysical: false,
+      hasAstral: true,
+      isMatrix: false,
+      isLiving: true,
+      isSpirit: false,
+      isMaterialized: false,
+      badge: 'ASTRAL'
+    };
   }
 
   const powersText = String(entity.powersOrSpells || '');
   const isDualByPower = /dual[\s-]?natured/i.test(powersText);
-  const isPerceiving = entity.astralState === 'perceiving';
+  const isPerceiving = entity.astralState === 'perceiving' || entity.astralState === 'dual';
 
   if (isPerceiving || isDualByPower) {
-    return { mode: 'dual', hasPhysical: true, hasAstral: true, isMatrix: false, isLiving: true, badge: 'DUAL' };
+    return {
+      mode: 'dual',
+      hasPhysical: true,
+      hasAstral: true,
+      isMatrix: false,
+      isLiving: true,
+      isSpirit: false,
+      isMaterialized: false,
+      badge: 'DUAL'
+    };
   }
 
-  return { mode: 'physical', hasPhysical: true, hasAstral: false, isMatrix: false, isLiving: true, badge: 'PHYS' };
+  return {
+    mode: 'physical',
+    hasPhysical: true,
+    hasAstral: false,
+    isMatrix: false,
+    isLiving: true,
+    isSpirit: false,
+    isMaterialized: false,
+    badge: 'PHYS'
+  };
 }
 
 /**
@@ -87,19 +211,27 @@ export function getLegalAttackSources(attacker) {
   if (plane.mode === 'astral') {
     sources.push(ATTACK_SOURCES.ASTRAL_COMBAT);
     if (magic > 0) {
-      // SR3 p. 178/181: Projecting mages can ONLY cast Mana spells (no Physical spells / no grounding)
+      // SR3 p. 178/181: Projecting mages & astral spirits can ONLY use Astral Combat or Mana spells
       sources.push(ATTACK_SOURCES.SPELL_MANA);
     }
     return sources;
   }
 
-  // Physical or Dual-Natured PC / NPC / Critter
+  // Physical or Dual-Natured PC / NPC / Critter / Materialized Spirit
+  if (plane.isSpirit) {
+    sources.push(ATTACK_SOURCES.MELEE, ATTACK_SOURCES.RANGED, ATTACK_SOURCES.ASTRAL_COMBAT);
+    if (magic > 0) {
+      sources.push(ATTACK_SOURCES.SPELL_MANA, ATTACK_SOURCES.SPELL_PHYSICAL);
+    }
+    return sources;
+  }
+
   sources.push(ATTACK_SOURCES.RANGED, ATTACK_SOURCES.MELEE);
   if (magic > 0) {
     sources.push(ATTACK_SOURCES.SPELL_MANA, ATTACK_SOURCES.SPELL_PHYSICAL);
   }
   if (plane.hasAstral) {
-    // Astrally perceiving mages and dual-natured critters can engage in Astral Combat
+    // Astrally perceiving mages/adepts and dual-natured critters can engage in Astral Combat
     sources.push(ATTACK_SOURCES.ASTRAL_COMBAT);
   }
 
@@ -130,11 +262,11 @@ export function getLegalTargets(attacker, sourceId, allEntities) {
         // Mana spells only affect living/astral targets (never inanimate vehicles or Matrix)
         if (!defPlane.isLiving || defPlane.isMatrix) return false;
         if (atkPlane.mode === 'astral') {
-          // Projecting mage can ONLY target astral or dual-natured entities
+          // Projecting mage / unmaterialized spirit can ONLY target astral or dual-natured entities
           return defPlane.hasAstral;
         }
         if (atkPlane.mode === 'dual') {
-          // Astrally perceiving mage / dual-natured critter can target living physical, dual, or astral entities
+          // Astrally perceiving mage / dual-natured critter / materialized spirit can target living physical, dual, or astral entities
           return defPlane.hasPhysical || defPlane.hasAstral;
         }
         // Mundane-plane caster can only target living entities with a physical presence
@@ -145,7 +277,7 @@ export function getLegalTargets(attacker, sourceId, allEntities) {
       case ATTACK_SOURCES.MELEE:
       case ATTACK_SOURCES.VEHICLE_GUNNERY:
       case ATTACK_SOURCES.VEHICLE_RAM:
-        // Physical attacks & Physical spells require a physical presence (including dual-natured & vehicles)
+        // Physical attacks & Physical spells require a physical presence (including dual-natured, materialized spirits & vehicles)
         return defPlane.hasPhysical;
 
       default:
@@ -157,9 +289,7 @@ export function getLegalTargets(attacker, sourceId, allEntities) {
 /**
  * Computes SR3 Combat Spell damage resistance TN, staging, and final boxes.
  * - Mana Combat Spells: Target resists with Willpower vs Force (armor does not apply).
- * - Physical Combat Spells: Target resists with Body vs Force (Impact Armor applies if enabled/elemental;
- *   standard SR3 direct Physical Combat spells resist vs Force with Body, while Elemental Manipulations
- *   apply half Impact Armor—modeled cleanly via optional armorReduction).
+ * - Physical Combat Spells: Target resists with Body vs Force (half Impact Armor applies if Elemental).
  */
 export function calculateCombatSpellDamage({
   defender,
