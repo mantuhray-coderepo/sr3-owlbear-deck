@@ -428,7 +428,7 @@ function renderSorcerySubTab(container, state, caster, allEntities, encounter) {
     }
 
     updateForm({
-      spellPoolCast: pool,
+      spellPoolCast: 0,
       spellDefenseDice: spellDef,
       sustained: isSustained,
       vfxElement,
@@ -458,7 +458,7 @@ function renderSorcerySubTab(container, state, caster, allEntities, encounter) {
     });
 
     updateForm({
-      spellPoolDrain: drainPool,
+      spellPoolDrain: 0,
       drainResult: drainRes,
       drainApplied: false
     });
@@ -1021,8 +1021,8 @@ function renderAstralSpaceSubTab(container, state, caster, allEntities) {
     });
 
     updateForm({
-      astralPoolAtk: atkPool,
-      defenderAstralPool: defPool,
+      astralPoolAtk: 0,
+      defenderAstralPool: 0,
       atkResult: atkRes,
       defResult: defRes,
       soakResult: null,
@@ -1101,6 +1101,7 @@ export function renderAstralTab(container, state) {
           )
           .join('')}
       </select>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-astral-open-unified" title="Resolve Combat Spells or Astral Combat in Unified Resolver">Resolve Attack ▶</button>
       <span class="badge" style="color: var(--accent-purple);">
         Spell: ${pools.spell?.current ?? 0}/${pools.spell?.max ?? 0} • Astral: ${pools.astral?.current ?? 0}/${pools.astral?.max ?? 0}
       </span>
@@ -1123,6 +1124,25 @@ export function renderAstralTab(container, state) {
 
   container.querySelector('#astral-caster-select')?.addEventListener('change', (e) => {
     setState({ selectedMageId: e.target.value });
+  });
+  container.querySelector('#btn-astral-open-unified')?.addEventListener('click', () => {
+    const nextSrc = state.astralSubTab === ASTRAL_SUBTABS.ASTRAL_SPACE ? 'astral_combat' : 'spell_mana';
+    setState({
+      activeTab: 'combat',
+      combatSubTab: 'resolver',
+      combatResolver: {
+        ...state.combatResolver,
+        attackerId: caster.id,
+        attackSource: nextSrc,
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
+      }
+    });
   });
 
   container.querySelectorAll('[data-astral-subtab]').forEach((btn) => {
