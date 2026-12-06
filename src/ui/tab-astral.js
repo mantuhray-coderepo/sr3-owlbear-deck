@@ -1,4 +1,4 @@
-import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
+import { clampInt, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Astral & Magic tab UI: Sorcery & Drain, Conjuring & Spirits (with 1-click spawn),
  * and Astral Space (with Project Astral Form / Return to Body and Astral Combat).
@@ -6,7 +6,6 @@ import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-
 import { escapeHtml } from 'https://sr3-owlbear-deck.onrender.com/src/ui/dom-utils.js';
 import {
   ASTRAL_SUBTABS,
-  DRAIN_LEVELS,
   ENTITY_TYPES,
   SPELL_CATEGORIES,
   SPIRIT_TYPES
@@ -17,7 +16,6 @@ import {
   applyCrossPlaneDamage,
   deleteEntity,
   executeSR3Roll,
-  notifyError,
   getAllSceneEntities,
   getEncounterState,
   patchEntity,
@@ -26,7 +24,6 @@ import {
   spawnPlanarManifestation
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
-  calculateAstralDamage,
   calculateConjuringDrainOutcome,
   calculateConjuringParameters,
   calculateSpellDrainOutcome,
@@ -755,7 +752,6 @@ function renderConjuringSubTab(container, state, caster, encounter) {
 function renderAstralSpaceSubTab(container, state, caster, allEntities) {
   const astral = getAstralProfile(caster);
   const pools = computeDerivedStats(caster).pools || {};
-  const form = state.astralCombatForm;
 
   const isPhysicalBody =
     (caster.type === ENTITY_TYPES.PC || caster.type === ENTITY_TYPES.NPC) &&
@@ -770,49 +766,6 @@ function renderAstralSpaceSubTab(container, state, caster, allEntities) {
     caster.linkedHostId
       ? allEntities.find((e) => e.id === caster.linkedHostId)
       : null;
-
-  const astralEntities = allEntities.filter(
-    (e) =>
-      (Number(e.attributes?.magic) || 0) > 0 ||
-      e.type === ENTITY_TYPES.CRITTER ||
-      e.astralState === 'perceiving' ||
-      e.astralState === 'projecting'
-  );
-
-  const defender =
-    astralEntities.find((e) => e.id === form.defenderId && e.id !== caster.id) ||
-    astralEntities.find((e) => e.id !== caster.id) ||
-    caster;
-
-  const defAstral = getAstralProfile(defender);
-  const defPools = computeDerivedStats(defender).pools || {};
-
-  const availAtkPool = Number(pools.astral?.current) || 0;
-  const maxAtkPool = Math.min(Number(form.sorcerySkill) || 0, availAtkPool);
-  const clampedAtkPool = Math.min(maxAtkPool, Math.max(0, Number(form.astralPoolAtk) || 0));
-
-  const atkSucc = form.atkResult?.successes || 0;
-  const defSucc = form.defResult?.successes || 0;
-  const netAstralSucc = Math.max(0, atkSucc - defSucc);
-
-  const astralDamage = calculateAstralDamage({
-    attacker: caster,
-    defender,
-    weaponFocusRating: form.weaponFocusRating,
-    netAttackSuccesses: Math.max(1, netAstralSucc),
-    soakSuccesses: form.soakResult?.successes || 0
-  });
-
-  const updateForm = (patch) => {
-    setState({
-      astralCombatForm: {
-        ...state.astralCombatForm,
-        attackerId: caster.id,
-        defenderId: defender.id,
-        ...patch
-      }
-    });
-  };
 
   container.innerHTML = `
     <div class="status-card" style="margin-bottom: 10px;">
@@ -868,95 +821,11 @@ function renderAstralSpaceSubTab(container, state, caster, allEntities) {
       </div>
     </div>
 
-    <div class="status-card">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">ASTRAL COMBAT RESOLVER</strong>
-        <button type="button" class="btn btn-sm" id="btn-reset-astral-combat">Reset</button>
-      </div>
-
-      <div class="form-group">
-        <label>Astral Target</label>
-        <select class="form-control" id="ast-defender">
-          ${astralEntities
-            .map(
-              (e) =>
-                `<option value="${escapeHtml(e.id)}" ${defender.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`
-            )
-            .join('')}
-        </select>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label>Sorcery / Astral Skill</label>
-          <input type="number" min="1" max="20" class="form-control" id="ast-skill" value="${form.sorcerySkill}" />
-        </div>
-        <div class="form-group">
-          <label>Astral Pool (Max ${maxAtkPool})</label>
-          <input type="number" min="0" max="${maxAtkPool}" class="form-control" id="ast-atk-pool" value="${clampedAtkPool}" />
-        </div>
-        <div class="form-group">
-          <label>Weapon Focus (+Power/Dice)</label>
-          <input type="number" min="0" max="10" class="form-control" id="ast-focus" value="${form.weaponFocusRating}" />
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label>Defender Astral Pool (Avail: ${defPools.astral?.current ?? 0})</label>
-          <input type="number" min="0" max="${defPools.astral?.current ?? 0}" class="form-control" id="ast-def-pool" value="${Math.min(defPools.astral?.current ?? 0, Number(form.defenderAstralPool) || 0)}" />
-        </div>
-        <div class="form-group">
-          <label>Astral Base Damage</label>
-          <input type="text" class="form-control" value="${astral.baseAstralDamagePower + (Number(form.weaponFocusRating) || 0)}M" disabled />
-        </div>
-      </div>
-
-      <button type="button" class="btn btn-primary" id="btn-roll-astral-combat" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
-        RESOLVE ASTRAL STRIKE (${(Number(form.sorcerySkill) || 1) + (Number(form.weaponFocusRating) || 0) + clampedAtkPool}D6 vs TN 4)
-      </button>
-
-      ${
-        form.atkResult && form.defResult
-          ? `
-        <div style="margin-top: 8px; padding: 8px; border-radius: 4px; background: var(--bg-input); border: 1px solid var(--border-color);">
-          <div style="font-size: 11px; margin-bottom: 4px;">
-            <strong>Attacker:</strong> [${form.atkResult.dice.join(', ')}] (${atkSucc} succ) vs <strong>Defender:</strong> [${form.defResult.dice.join(', ')}] (${defSucc} succ)
-          </div>
-          ${
-            netAstralSucc > 0
-              ? `
-            <div style="margin-top: 6px;">
-              <button type="button" class="btn btn-sm btn-primary" id="btn-roll-astral-soak" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
-                Roll Astral Damage Resistance (${defAstral.astralBody}D6 vs TN ${astralDamage.resistanceTn})
-              </button>
-            </div>
-          `
-              : `<span class="badge" style="color: var(--accent-green);">Astral Attack Evaded / Tied</span>`
-          }
-
-          ${
-            form.soakResult
-              ? `
-            <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 6px;">
-              <span style="font-size: 11px;">
-                Soak [${form.soakResult.dice.join(', ')}] → <strong>${astralDamage.finalLevelLabel}</strong>
-              </span>
-              ${
-                astralDamage.boxesToApply > 0
-                  ? `<button type="button" class="btn btn-sm btn-danger" id="btn-apply-astral-dmg" ${form.damageApplied ? 'disabled' : ''}>
-                      ${form.damageApplied ? '✓ Applied' : `Apply ${astralDamage.boxesToApply} Phys Boxes`}
-                     </button>`
-                  : `<span class="badge" style="color: var(--accent-green);">Soaked</span>`
-              }
-            </div>
-          `
-              : ''
-          }
-        </div>
-      `
-          : ''
-      }
+    <div class="status-card" style="text-align: center;">
+      <p style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">
+        Astral Combat uses the shared split-agency resolver under <strong>Combat → Resolve Attack</strong>.
+      </p>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-ast-goto-resolver">Open Astral Combat in Resolve Attack ▶</button>
     </div>
   `;
 
@@ -985,70 +854,23 @@ function renderAstralSpaceSubTab(container, state, caster, allEntities) {
     await rollInitiativeForEntities([caster.id]);
   });
 
-  container.querySelector('#btn-reset-astral-combat')?.addEventListener('click', () => {
-    updateForm({ atkResult: null, defResult: null, soakResult: null, damageApplied: false });
-  });
-
-  container.querySelector('#ast-defender')?.addEventListener('change', (e) => updateForm({ defenderId: e.target.value, atkResult: null, defResult: null, soakResult: null, damageApplied: false }));
-  container.querySelector('#ast-skill')?.addEventListener('change', (e) => updateForm({ sorcerySkill: clampInt(e.target.value, 1, 20, 1) }));
-  container.querySelector('#ast-atk-pool')?.addEventListener('change', (e) => updateForm({ astralPoolAtk: clampInt(e.target.value, 0, 30, 0) }));
-  container.querySelector('#ast-focus')?.addEventListener('change', (e) => updateForm({ weaponFocusRating: clampInt(e.target.value, 0, 10, 0) }));
-  container.querySelector('#ast-def-pool')?.addEventListener('change', (e) => updateForm({ defenderAstralPool: clampInt(e.target.value, 0, 30, 0) }));
-
-  container.querySelector('#btn-roll-astral-combat')?.addEventListener('click', async () => {
-    const atkPool = Math.min(maxAtkPool, Math.max(0, Number(container.querySelector('#ast-atk-pool')?.value) || 0));
-    const defPool = Math.min(defPools.astral?.current ?? 0, Math.max(0, Number(container.querySelector('#ast-def-pool')?.value) || 0));
-
-    if (atkPool > 0) await adjustCombatantPool(caster.id, 'astral', -atkPool);
-    if (defPool > 0) await adjustCombatantPool(defender.id, 'astral', -defPool);
-
-    const atkRes = await executeSR3Roll({
-      diceCount: (Number(form.sorcerySkill) || 1) + (Number(form.weaponFocusRating) || 0) + atkPool,
-      baseTn: 4,
-      tnModifier: 0,
-      testType: 'success',
-      ruleOfSix: true,
-      label: `${caster.name} — Astral Attack vs ${defender.name}`,
-      rollTarget: state.diceForm?.rollTarget || 'everyone'
+  container.querySelector('#btn-ast-goto-resolver')?.addEventListener('click', () => {
+    setState({
+      activeTab: 'combat',
+      combatSubTab: 'resolver',
+      combatResolver: {
+        ...state.combatResolver,
+        attackerId: caster.id,
+        attackSource: 'astral_combat',
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
+      }
     });
-
-    const defRes = await executeSR3Roll({
-      diceCount: Math.max(1, (Number(defender.attributes?.willpower) || 1) + defPool),
-      baseTn: 4,
-      tnModifier: 0,
-      testType: 'success',
-      ruleOfSix: true,
-      label: `${defender.name} — Astral Defense`,
-      rollTarget: state.diceForm?.rollTarget || 'everyone'
-    });
-
-    updateForm({
-      astralPoolAtk: 0,
-      defenderAstralPool: 0,
-      atkResult: atkRes,
-      defResult: defRes,
-      soakResult: null,
-      damageApplied: false
-    });
-  });
-
-  container.querySelector('#btn-roll-astral-soak')?.addEventListener('click', async () => {
-    const soakRes = await executeSR3Roll({
-      diceCount: defAstral.astralBody,
-      baseTn: astralDamage.resistanceTn,
-      tnModifier: 0,
-      testType: 'success',
-      ruleOfSix: true,
-      label: `${defender.name} — Astral Resistance (${astralDamage.stagedPower}${astralDamage.stagedLevel})`,
-      rollTarget: state.diceForm?.rollTarget || 'everyone'
-    });
-    updateForm({ soakResult: soakRes, damageApplied: false });
-  });
-
-  container.querySelector('#btn-apply-astral-dmg')?.addEventListener('click', async () => {
-    if (form.damageApplied || astralDamage.boxesToApply <= 0) return;
-    await applyCrossPlaneDamage(defender.id, 'physical', astralDamage.boxesToApply);
-    updateForm({ damageApplied: true });
   });
 }
 

@@ -1,4 +1,4 @@
-import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
+import { clampInt, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Dice / Log tab UI: Text Console vs Dice+ 3D engine toggle, Success/Open/Initiative
  * roller controls, and shared scene Roll Log.
@@ -9,7 +9,6 @@ import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.j
 import {
   clearRollLog,
   executeSR3Roll,
-  notifyError,
   getSceneRollLog
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {

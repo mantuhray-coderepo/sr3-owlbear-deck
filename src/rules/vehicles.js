@@ -29,16 +29,16 @@ export function getRiggedVehicleProfile(vehicleEntity, allEntities = []) {
 
   if (isJumpedIn) {
     const riggerStats = computeDerivedStats(host);
-    // computeDerivedStats(host) already adds vcrRating * 2 to physical Reaction and +vcrRating to initiativeDice
-    const jumpedInRea = Number(riggerStats.reaction) || standaloneRea;
-    const jumpedInDice = Math.max(1, Number(riggerStats.initiativeDice) || 2);
+    const jumpedInRea = Number(riggerStats.riggedReaction || riggerStats.reaction) || standaloneRea;
+    const jumpedInDice = Math.max(1, Number(riggerStats.riggedInitiativeDice || riggerStats.initiativeDice) || 2);
     const controlPool = riggerStats.pools?.control || { current: jumpedInRea, max: jumpedInRea };
 
     return {
       isJumpedIn: true,
       rigger: host,
       vcrRating,
-      handling: Number(v.handling) || 4,
+      // SR3 p. 139: Jumped-in VCR reduces vehicle Handling by VCR Rating (min 2)
+      handling: Math.max(2, (Number(v.handling) || 4) - vcrRating),
       speed: Number(v.speed) || 100,
       accel: Number(v.accel) || 10,
       body: Math.max(1, Number(v.body) || 3),
@@ -193,12 +193,13 @@ export function calculateRamDamageOutcome({
       ? Math.max(1, Number(defender?.vehicle?.body) || 3)
       : Math.max(1, Number(defender?.attributes?.body) || 4);
 
+  const isDefVehicle = defender?.type === ENTITY_TYPES.VEHICLE;
   const bodyDiff = atkBody - defBody;
   const attackerBonusPower = bodyDiff > 0 ? Math.floor(bodyDiff / 2) : 0;
-  const defenderArmor =
-    defender?.type === ENTITY_TYPES.VEHICLE
-      ? Math.max(0, Number(defender?.vehicle?.armor) || 0)
-      : Math.max(0, Number(defender?.armor?.impact) || 0);
+  const defenderBonusPower = bodyDiff < 0 ? Math.floor(Math.abs(bodyDiff) / 2) : 0;
+  const defenderArmor = isDefVehicle
+    ? Math.max(0, Number(defender?.vehicle?.armor) || 0)
+    : Math.max(0, Number(defender?.armor?.impact) || 0);
 
   const stageUp = Math.floor(Math.max(0, Number(netAttackSuccesses) || 0) / 2);
   const virtualIdx = baseLevelIdx + stageUp;
@@ -206,11 +207,24 @@ export function calculateRamDamageOutcome({
   const stagedPower = basePower + attackerBonusPower + overflow;
   const stagedLevel = DAMAGE_LEVELS[Math.min(4, virtualIdx)];
 
+  // SR3 p. 149: Vehicle Armor is Hardened (bounce if Power <= Armor, else floor(Armor / 2) auto soak successes)
+  const ramBounce = isDefVehicle && stagedPower <= defenderArmor;
+  const autoSoakSuccesses = isDefVehicle ? Math.floor(defenderArmor / 2) : 0;
   const resistanceTn = Math.max(2, stagedPower - defenderArmor);
 
-  const stageDown = Math.floor((Number(soakSuccesses) || 0) / 2);
-  const finalVirtual = Math.max(0, virtualIdx - stageDown);
+  const totalSoakSuccesses = (Number(soakSuccesses) || 0) + autoSoakSuccesses;
+  const stageDown = Math.floor(totalSoakSuccesses / 2);
+  const finalVirtual = ramBounce ? 0 : Math.max(0, virtualIdx - stageDown);
   const finalLevel = DAMAGE_LEVELS[Math.min(4, finalVirtual)];
+
+  // SR3 p. 144: Ramming vehicle self-damage (half base Power + defender Body diff, -1 Damage Level)
+  const atkArmor = Math.max(0, Number(attackerVehicle?.vehicle?.armor) || 0);
+  const selfPower = Math.max(2, Math.floor(basePower / 2) + defenderBonusPower);
+  const selfLevelIdx = Math.max(1, baseLevelIdx - 1);
+  const selfLevel = DAMAGE_LEVELS[selfLevelIdx];
+  const selfBounce = selfPower <= atkArmor;
+  const selfAutoSoak = Math.floor(atkArmor / 2);
+  const selfResistanceTn = Math.max(2, selfPower - atkArmor);
 
   return {
     basePower,
@@ -218,11 +232,21 @@ export function calculateRamDamageOutcome({
     defBody,
     attackerBonusPower,
     defenderArmor,
+    ramBounce,
+    autoSoakSuccesses,
+    totalSoakSuccesses,
     stagedPower,
     stagedLevel,
     resistanceTn,
     finalLevel,
-    finalLevelLabel: DAMAGE_LABELS[finalLevel] || 'No Damage',
-    boxesToApply: DAMAGE_BOXES[finalLevel] || 0
+    finalLevelLabel: ramBounce
+      ? `BOUNCED (Ram Power ${stagedPower} <= Armor ${defenderArmor})`
+      : DAMAGE_LABELS[finalLevel] || 'No Damage',
+    boxesToApply: ramBounce ? 0 : DAMAGE_BOXES[finalLevel] || 0,
+    selfPower,
+    selfLevel,
+    selfBounce,
+    selfAutoSoak,
+    selfResistanceTn
   };
 }

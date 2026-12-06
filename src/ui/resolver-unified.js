@@ -1048,11 +1048,17 @@ export function renderUnifiedSpecialResolver({
     const maxCtrlPool = gunCalc.prof.isJumpedIn ? Math.min(Number(res.skillRating) || 1, availCtrlPool) : 0;
 
     const defProf = defender.type === ENTITY_TYPES.VEHICLE ? getRiggedVehicleProfile(defender, allEntities) : null;
+    const isDefAutonomous = Boolean(defProf && !defProf.isJumpedIn);
+    const defAutoDice = isDefAutonomous
+      ? Math.max(Number(defender.vehicle?.pilot) || 0, Number(defender.vehicle?.autonav) || 0)
+      : 0;
     const defAvailPool = defProf
-      ? (defProf.isJumpedIn ? Number(defProf.controlPool.current) || 0 : 0)
+      ? (defProf.isJumpedIn ? Number(defProf.controlPool.current) || 0 : defAutoDice)
       : Number(defPools.combat?.current) || 0;
-    const defPoolSpend = Math.min(defAvailPool, Math.max(0, Number(res.defenderPoolDice) || 0));
+    const defPoolSpend = Math.min(defAvailPool, Math.max(0, Number(res.defenderPoolDice) || (isDefAutonomous ? defAutoDice : 0)));
     const defEvasionTn = defProf ? Math.max(2, defProf.handling) : 4;
+    const vehWeapons = Array.isArray(attacker.weapons) ? attacker.weapons : [];
+    const selectedVehWpn = res.selectedWeaponId ? vehWeapons.find((w) => w.id === res.selectedWeaponId) || null : null;
 
     const atkSucc = res.attackResult?.successes || 0;
     const defSucc = res.defenseResult?.successes || 0;
@@ -1098,6 +1104,24 @@ export function renderUnifiedSpecialResolver({
         ${
           !isRam
             ? `
+          ${
+            vehWeapons.length > 0
+              ? `
+            <div class="form-group">
+              <label>Saved Turret / Mounted Weapon</label>
+              <select class="form-control" id="u-veh-wpn-select">
+                <option value="">-- Custom Turret Weapon --</option>
+                ${vehWeapons
+                  .map(
+                    (w) =>
+                      `<option value="${escapeHtml(w.id)}" ${selectedVehWpn?.id === w.id ? 'selected' : ''}>${escapeHtml(w.name)} (${escapeHtml(w.damageCode)} • ${w.ammoCurrent}/${w.ammoMax} rds)</option>`
+                  )
+                  .join('')}
+              </select>
+            </div>
+          `
+              : ''
+          }
           <div class="form-row">
             <div class="form-group">
               <label>Mounted Weapon</label>
@@ -1161,7 +1185,7 @@ export function renderUnifiedSpecialResolver({
           </strong>
           <div class="form-row">
             <div class="form-group">
-              <label>${defProf ? `Control Pool (Avail ${defAvailPool})` : `Combat Pool (Avail ${defAvailPool})`}</label>
+              <label>${defProf ? (defProf.isJumpedIn ? `Control Pool (Avail ${defAvailPool})` : `Pilot / Autonav Evasion (Max ${defAvailPool})`) : `Combat Pool (Avail ${defAvailPool})`}</label>
               <input type="number" min="0" max="${defAvailPool}" class="form-control" id="u-def-pool" value="${defPoolSpend}" />
             </div>
             <div class="form-group" style="justify-content: flex-end;">
@@ -1224,6 +1248,20 @@ export function renderUnifiedSpecialResolver({
             `
                 : ''
             }
+            ${
+              isRam
+                ? `
+              <div style="margin-top: 6px; padding: 6px 8px; border-radius: 4px; background: var(--bg-input); border: 1px solid var(--border-color); font-size: 11px; color: var(--text-muted);">
+                <strong>Ramming Self-Damage (${escapeHtml(attacker.name)}):</strong>
+                ${
+                  ramDmg.selfBounce
+                    ? `Bounced off attacker Hardened Armor (Self ${ramDmg.selfPower}${ramDmg.selfLevel} &le; Armor).`
+                    : `${ramDmg.selfPower}${ramDmg.selfLevel} (Resist ${ramDmg.atkBody}D6 + ${ramDmg.selfAutoSoak} Auto vs TN ${ramDmg.selfResistanceTn}).`
+                }
+              </div>
+            `
+                : ''
+            }
           `
               : ''
           }
@@ -1233,6 +1271,15 @@ export function renderUnifiedSpecialResolver({
       }
     `;
 
+    container.querySelector('#u-veh-wpn-select')?.addEventListener('change', (e) => {
+      const wpn = vehWeapons.find((w) => w.id === e.target.value);
+      if (!wpn) return updateRes({ selectedWeaponId: '' });
+      updateRes({
+        selectedWeaponId: wpn.id,
+        weaponName: wpn.name,
+        damageCode: wpn.damageCode || '10S'
+      });
+    });
     container.querySelector('#u-veh-wpn')?.addEventListener('change', (e) => updateRes({ weaponName: sanitizeName(e.target.value, 'Turret') }));
     container.querySelector('#u-dmg-code')?.addEventListener('change', (e) => updateRes({ damageCode: sanitizeDamageCode(e.target.value, '10S') }));
     container.querySelector('#u-skill')?.addEventListener('change', (e) => updateRes({ skillRating: clampInt(e.target.value, 1, 20, 5) }));
@@ -1245,6 +1292,15 @@ export function renderUnifiedSpecialResolver({
       try {
         if (gunCalc.poolSpent > 0 && gunCalc.prof.isJumpedIn && gunCalc.prof.rigger) {
           await adjustCombatantPool(gunCalc.prof.rigger.id, 'control', -gunCalc.poolSpent);
+        }
+        if (!isRam && selectedVehWpn && (Number(selectedVehWpn.ammoCurrent) || 0) > 0) {
+          const rds = selectedVehWpn.firingMode === 'fa' ? 6 : selectedVehWpn.firingMode === 'bf' ? 3 : 1;
+          await patchEntity(attacker.id, (curr) => ({
+            ...curr,
+            weapons: (curr.weapons || []).map((w) =>
+              w.id === selectedVehWpn.id ? { ...w, ammoCurrent: Math.max(0, (Number(w.ammoCurrent) || 0) - rds) } : w
+            )
+          }));
         }
         const atkTn = isRam ? Math.max(2, gunCalc.prof.handling) : gunCalc.effectiveTn;
         const atkRes = await executeSR3Roll({

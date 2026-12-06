@@ -17,7 +17,6 @@ import {
   clampInt,
   sanitizeDamageCode,
   sanitizeName,
-  sanitizeText,
   validateJsonContent
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 
