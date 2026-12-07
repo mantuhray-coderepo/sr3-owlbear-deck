@@ -81,11 +81,15 @@ export function renderRiggingTab(container, state) {
     </div>
 
     <div class="status-card" style="margin-bottom: 10px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px; flex-wrap: wrap;">
         <strong style="font-size: 11px; color: #38bdf8;">CHASSIS &amp; VCR RIGGER LINK</strong>
-        <span class="badge" style="color: ${prof.isJumpedIn ? 'var(--accent-green)' : 'var(--text-muted)'};">
-          ${prof.isJumpedIn ? `Jumped In (VCR-${prof.vcrRating})` : 'Autonomous / Manual'}
-        </span>
+        <div style="display: flex; align-items: center; gap: 4px;">
+          <button type="button" class="btn btn-sm ${(vehicle.vehicleControlMode || 'jumped_in') === 'jumped_in' ? 'btn-primary' : ''}" data-veh-ctrl-mode="jumped_in" ${!canControl ? 'disabled' : ''}>Jumped In</button>
+          <button type="button" class="btn btn-sm ${vehicle.vehicleControlMode === 'autopilot' ? 'btn-primary' : ''}" data-veh-ctrl-mode="autopilot" ${!canControl ? 'disabled' : ''}>Autopilot</button>
+          <span class="badge" style="color: ${prof.isJumpedIn ? 'var(--accent-green)' : 'var(--text-muted)'};">
+            ${prof.isJumpedIn ? `VCR-${prof.vcrRating} (${prof.reaction}+${prof.initDice}D6)` : `Autopilot (${prof.reaction}+${prof.initDice}D6)`}
+          </span>
+        </div>
       </div>
 
       <div class="form-group">
@@ -182,6 +186,13 @@ export function renderRiggingTab(container, state) {
 
   container.querySelector('#rig-host-select')?.addEventListener('change', async (e) => {
     await patchEntity(vehicle.id, { linkedHostId: e.target.value });
+  });
+
+  container.querySelectorAll('[data-veh-ctrl-mode]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const nextMode = btn.dataset.vehCtrlMode === 'autopilot' ? 'autopilot' : 'jumped_in';
+      await patchEntity(vehicle.id, { vehicleControlMode: nextMode });
+    });
   });
 
   container.querySelector('#rig-test-mode')?.addEventListener('change', (e) => updateForm({ testMode: e.target.value, rollResult: null }));

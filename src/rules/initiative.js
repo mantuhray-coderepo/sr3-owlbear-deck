@@ -66,6 +66,7 @@ export function getInitiativeProfile(entity, allEntities = []) {
   const isJumpedInVehicle =
     entity?.type === ENTITY_TYPES.VEHICLE &&
     Boolean(host) &&
+    entity.vehicleControlMode !== 'autopilot' &&
     (Number(host?.rigging?.vcrRating) || 0) > 0;
 
   const derived = isJumpedInVehicle

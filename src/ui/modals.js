@@ -260,7 +260,15 @@ function renderEntityTypeFields(entity) {
 
   if (t === ENTITY_TYPES.VEHICLE) {
     const v = entity.vehicle || {};
+    const ctrlMode = entity.vehicleControlMode === 'autopilot' ? 'autopilot' : 'jumped_in';
     return `
+      <div class="form-group">
+        <label>Rigger Control State (Jumped In vs. Autopilot)</label>
+        <select class="form-control" name="vehicleControlMode">
+          <option value="jumped_in" ${ctrlMode === 'jumped_in' ? 'selected' : ''}>Jumped In (Rigger VCR Reaction, Handling -VCR &amp; Control Pool)</option>
+          <option value="autopilot" ${ctrlMode === 'autopilot' ? 'selected' : ''}>Autopilot / Standalone (Pilot/Autonav, Base Handling)</option>
+        </select>
+      </div>
       <div class="form-row">
         <div class="form-group"><label>Handling</label><input type="number" class="form-control" name="v_handling" value="${v.handling ?? 4}" /></div>
         <div class="form-group"><label>Speed</label><input type="number" class="form-control" name="v_speed" value="${v.speed ?? 100}" /></div>
@@ -700,6 +708,9 @@ function renderEntityFormModal(container, state, draftEntity) {
     }
 
     if (updated.type === ENTITY_TYPES.VEHICLE) {
+      if (fd.has('vehicleControlMode')) {
+        updated.vehicleControlMode = fd.get('vehicleControlMode') === 'autopilot' ? 'autopilot' : 'jumped_in';
+      }
       updated.vehicle = {
         handling: clampInt(fd.get('v_handling'), 1, 20, 4),
         speed: clampInt(fd.get('v_speed'), 0, 2000, 100),

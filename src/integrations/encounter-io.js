@@ -163,6 +163,7 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     return {
       ...base,
       name: 'New Vehicle / Drone',
+      vehicleControlMode: 'jumped_in',
       vehicle: {
         handling: 4,
         speed: 100,
@@ -259,6 +260,7 @@ export function normalizeImportedEntity(raw) {
     linkedHostId: sanitizeId(raw.linkedHostId, ''),
     isVisible: typeof raw.isVisible === 'boolean' ? raw.isVisible : type === ENTITY_TYPES.PC,
     inInitiative: Boolean(raw.inInitiative),
+    vehicleControlMode: raw.vehicleControlMode === 'autopilot' ? 'autopilot' : 'jumped_in',
     initiativeDice: clampInt(raw.initiativeDice, 1, 10, 1),
     initiativeRoll: clampInt(raw.initiativeRoll, 0, 100, 0),
     initiativeScore: clampInt(raw.initiativeScore, 0, 100, 0),

@@ -513,10 +513,11 @@ export async function applyCrossPlaneDamage(targetId, track, boxes) {
       ? encounter.entities.find((e) => e.id === target.linkedHostId)
       : null;
 
-  // Jumped-in Rigger biofeedback: vehicle takes full physical damage, while Rigger takes floor(boxes / 2) Stun biofeedback
+  // Jumped-in Rigger biofeedback: vehicle takes full physical damage, while Rigger takes floor(boxes / 2) Stun biofeedback (only when jumped_in)
   const isJumpedInVehicle =
     Boolean(host) &&
     target.type === ENTITY_TYPES.VEHICLE &&
+    target.vehicleControlMode !== 'autopilot' &&
     (Number(host?.rigging?.vcrRating) || 0) > 0;
 
   // Batched single-write update for Jumped-In Vehicle + Rigger Stun biofeedback

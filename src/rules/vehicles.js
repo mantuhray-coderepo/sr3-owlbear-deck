@@ -21,7 +21,8 @@ export function getRiggedVehicleProfile(vehicleEntity, allEntities = []) {
   const v = vehicleEntity?.vehicle || {};
   const host = resolveLinkedHost(vehicleEntity, allEntities);
   const vcrRating = Math.max(0, Number(host?.rigging?.vcrRating) || 0);
-  const isJumpedIn = Boolean(host) && vcrRating > 0;
+  const isAutopilotMode = vehicleEntity?.vehicleControlMode === 'autopilot';
+  const isJumpedIn = Boolean(host) && vcrRating > 0 && !isAutopilotMode;
 
   const autonav = Number(v.autonav) || 2;
   const pilot = Number(v.pilot) || 0;
