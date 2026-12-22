@@ -1,4 +1,4 @@
-import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
+import { clampInt, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 /**
  * Dice / Log tab UI: Text Console vs Dice+ 3D engine toggle, Success/Open/Initiative
  * roller controls, and shared scene Roll Log.
@@ -9,7 +9,6 @@ import { setState } from 'https://sr3-owlbear-deck.onrender.com/src/core/store.j
 import {
   clearRollLog,
   executeSR3Roll,
-  notifyError,
   getSceneRollLog
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
@@ -343,9 +342,9 @@ export function renderDiceTab(container, state) {
     const latestOptions = {
       label: container.querySelector('#dice-label')?.value || form.label,
       testType: container.querySelector('#dice-test-type')?.value || form.testType,
-      diceCount: Number(container.querySelector('#dice-count')?.value) || form.diceCount,
-      baseTn: Number(container.querySelector('#dice-base-tn')?.value) || form.baseTn,
-      tnModifier: Number(container.querySelector('#dice-tn-mod')?.value) || 0,
+      diceCount: clampInt(container.querySelector('#dice-count')?.value, 1, 100, form.diceCount),
+      baseTn: clampInt(container.querySelector('#dice-base-tn')?.value, 1, 50, form.baseTn),
+      tnModifier: clampInt(container.querySelector('#dice-tn-mod')?.value, -30, 50, 0),
       ruleOfSix: Boolean(container.querySelector('#dice-rule-six')?.checked),
       rollTarget: container.querySelector('#dice-roll-target')?.value || form.rollTarget,
       engine: state.diceEngine

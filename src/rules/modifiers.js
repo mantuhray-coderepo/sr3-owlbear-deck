@@ -86,9 +86,15 @@ export function getCombatantModifierBreakdown(entity, environment = getDefaultEn
 
   const env = getEnvironmentalVisualModifier(entity?.vision || VISION_MODES.NORMAL, environment);
 
+  // SR3 p. 171: Astrally perceiving metahumans (PC/NPC) suffer +2 TN on physical-plane actions
+  const astralPerceivingTn =
+    (entity?.type === 'pc' || entity?.type === 'npc') && entity?.astralState === 'perceiving'
+      ? 2
+      : 0;
+
   const generalTnMod = woundTn + sustainTn + customTnMod;
-  const meleeAttackTnMod = generalTnMod + env.totalVisualTn;
-  const rangedAttackTnMod = generalTnMod + movementTn + recoilTn + smartlinkBonus + env.totalVisualTn;
+  const meleeAttackTnMod = generalTnMod + env.totalVisualTn + astralPerceivingTn;
+  const rangedAttackTnMod = generalTnMod + movementTn + recoilTn + smartlinkBonus + env.totalVisualTn + astralPerceivingTn;
   const spellcastingTnMod = generalTnMod + backgroundCount;
 
   return {
@@ -101,6 +107,7 @@ export function getCombatantModifierBreakdown(entity, environment = getDefaultEn
     smartlinkBonus,
     customTnMod,
     backgroundCount,
+    astralPerceivingTn,
     env,
     generalTnMod,
     meleeAttackTnMod,

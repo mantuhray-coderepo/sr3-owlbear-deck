@@ -30,6 +30,7 @@ import {
 import {
   createDefaultEntity,
   createEnhancement,
+  createProgram,
   createWeapon,
   exportEncounterJSON,
   parseImportedJSON
@@ -194,12 +195,80 @@ function renderEnhancementsEditor(enhancements) {
   `;
 }
 
+
+function renderProgramsEditor(programs) {
+  const list = Array.isArray(programs) ? programs : [];
+  return `
+    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+      <label style="display: block; font-size: 11px; color: #38bdf8; font-weight: 700; margin-bottom: 6px;">
+        PROGRAMS &amp; UTILITIES LOADOUT (Operational / Attack / Defense)
+      </label>
+      <div id="modal-prog-list">
+        ${
+          list.length === 0
+            ? `<p style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">No saved programs. Add utilities (Armor, Shield, Sleaze, Browse, Attack) below.</p>`
+            : list
+                .map(
+                  (p, idx) => `
+                <div class="enh-row ${p.active === false ? 'inactive' : ''}" data-prog-idx="${idx}" style="flex-wrap: wrap; gap: 6px;">
+                  <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                    <input type="checkbox" class="prog-active-chk" ${p.active !== false ? 'checked' : ''} />
+                    <span>
+                      <strong>${escapeHtml(p.name)}</strong>
+                      <span class="badge" style="margin-left: 4px; color: #38bdf8;">R${p.rating}</span>
+                      <span class="badge" style="margin-left: 4px;">${escapeHtml(p.category)}</span>
+                      ${p.damageCode ? `<span class="badge" style="margin-left: 4px; color: var(--accent-amber);">${escapeHtml(p.damageCode)}</span>` : ''}
+                    </span>
+                  </label>
+                  <button type="button" class="btn btn-sm btn-danger prog-remove-btn">✕</button>
+                </div>
+              `
+                )
+                .join('')
+        }
+      </div>
+      <div class="form-row" style="align-items: end; margin-top: 6px; margin-bottom: 0;">
+        <div class="form-group" style="margin-bottom: 0; flex: 2;">
+          <label>Program Name</label>
+          <input type="text" class="form-control" id="new-prog-name" placeholder="e.g. Armor, Shield, Sleaze, Black Hammer" />
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Category</label>
+          <select class="form-control" id="new-prog-cat">
+            <option value="operational">Operational</option>
+            <option value="attack">Attack</option>
+            <option value="defense">Defense (Armor/Shield/Sleaze)</option>
+            <option value="special">Special</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0; max-width: 64px;">
+          <label>Rating</label>
+          <input type="number" min="1" max="15" class="form-control" id="new-prog-rating" value="6" />
+        </div>
+        <div class="form-group" style="margin-bottom: 0; max-width: 68px;">
+          <label>Dmg (Atk)</label>
+          <input type="text" class="form-control" id="new-prog-dmg" value="6M" />
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-add-prog">+ Add</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderEntityTypeFields(entity) {
   const t = entity.type;
 
   if (t === ENTITY_TYPES.VEHICLE) {
     const v = entity.vehicle || {};
+    const ctrlMode = entity.vehicleControlMode === 'autopilot' ? 'autopilot' : 'jumped_in';
     return `
+      <div class="form-group">
+        <label>Rigger Control State (Jumped In vs. Autopilot)</label>
+        <select class="form-control" name="vehicleControlMode">
+          <option value="jumped_in" ${ctrlMode === 'jumped_in' ? 'selected' : ''}>Jumped In (Rigger VCR Reaction, Handling -VCR &amp; Control Pool)</option>
+          <option value="autopilot" ${ctrlMode === 'autopilot' ? 'selected' : ''}>Autopilot / Standalone (Pilot/Autonav, Base Handling)</option>
+        </select>
+      </div>
       <div class="form-row">
         <div class="form-group"><label>Handling</label><input type="number" class="form-control" name="v_handling" value="${v.handling ?? 4}" /></div>
         <div class="form-group"><label>Speed</label><input type="number" class="form-control" name="v_speed" value="${v.speed ?? 100}" /></div>
@@ -230,14 +299,21 @@ function renderEntityTypeFields(entity) {
         <div class="form-group"><label>Hardening</label><input type="number" class="form-control" name="d_hardening" value="${d.hardening ?? 2}" /></div>
       </div>
       <div class="form-row">
+        <div class="form-group"><label>Bod</label><input type="number" class="form-control" name="d_bod" value="${d.bod ?? d.mpcp ?? 6}" /></div>
+        <div class="form-group"><label>Evasion</label><input type="number" class="form-control" name="d_evasion" value="${d.evasion ?? d.mpcp ?? 6}" /></div>
+        <div class="form-group"><label>Masking</label><input type="number" class="form-control" name="d_masking" value="${d.masking ?? d.mpcp ?? 6}" /></div>
+        <div class="form-group"><label>Sensor</label><input type="number" class="form-control" name="d_sensor" value="${d.sensor ?? d.mpcp ?? 6}" /></div>
+      </div>
+      <div class="form-row">
         <div class="form-group"><label>Active Mem</label><input type="number" class="form-control" name="d_activeMem" value="${d.activeMem ?? 200}" /></div>
         <div class="form-group"><label>Storage Mem</label><input type="number" class="form-control" name="d_storageMem" value="${d.storageMem ?? 500}" /></div>
         <div class="form-group"><label>I/O Speed</label><input type="number" class="form-control" name="d_ioSpeed" value="${d.ioSpeed ?? 200}" /></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label>Response Incr (0-3)</label><input type="number" min="0" max="3" class="form-control" name="d_responseIncrease" value="${d.responseIncrease ?? 1}" /></div>
-        <div class="form-group"><label>Detection Factor</label><input type="number" class="form-control" name="d_detectionFactor" value="${d.detectionFactor ?? 6}" /></div>
+        <div class="form-group"><label>Detection Factor</label><input type="number" class="form-control" name="d_detectionFactor" value="${d.detectionFactor ?? d.masking ?? 6}" /></div>
       </div>
+      ${renderProgramsEditor(entity.programs)}
     `;
   }
 
@@ -248,9 +324,12 @@ function renderEntityTypeFields(entity) {
         <div class="form-group">
           <label>IC Class</label>
           <select class="form-control" name="ic_icClass">
-            <option value="White" ${ic.icClass === 'White' ? 'selected' : ''}>White IC</option>
-            <option value="Gray" ${ic.icClass === 'Gray' ? 'selected' : ''}>Gray IC</option>
-            <option value="Black" ${ic.icClass === 'Black' ? 'selected' : ''}>Black IC</option>
+            <option value="White" ${ic.icClass === 'White' ? 'selected' : ''}>White IC (Persona)</option>
+            <option value="Gray" ${ic.icClass === 'Gray' ? 'selected' : ''}>Gray IC (Stun Biofeedback)</option>
+            <option value="Black" ${ic.icClass === 'Black' ? 'selected' : ''}>Black IC (Phys Biofeedback)</option>
+            <option value="Trace" ${ic.icClass === 'Trace' ? 'selected' : ''}>Trace IC (Location Lock)</option>
+            <option value="Tar" ${ic.icClass === 'Tar' ? 'selected' : ''}>Tar Baby / Tar Pit (Crash Program)</option>
+            <option value="DataBomb" ${ic.icClass === 'DataBomb' ? 'selected' : ''}>Data Bomb</option>
           </select>
         </div>
         <div class="form-group"><label>IC Type</label><input type="text" class="form-control" name="ic_icType" value="${escapeHtml(ic.icType ?? 'Probe')}" /></div>
@@ -284,6 +363,14 @@ function renderEntityTypeFields(entity) {
     <div class="form-row">
       <div class="form-group"><label>Base Init Dice (Default 1)</label><input type="number" min="1" max="5" class="form-control" name="initiativeDice" value="${entity.initiativeDice ?? 1}" /></div>
       <div class="form-group"><label>VCR Rating (0-3)</label><input type="number" min="0" max="3" class="form-control" name="rig_vcrRating" value="${rig.vcrRating ?? 0}" /></div>
+      <div class="form-group">
+        <label>Planar / Astral State</label>
+        <select class="form-control" name="astralState">
+          <option value="physical" ${(entity.astralState || 'physical') === 'physical' ? 'selected' : ''}>Physical Only</option>
+          <option value="perceiving" ${entity.astralState === 'perceiving' || entity.astralState === 'dual' ? 'selected' : ''}>Dual-Active / Materialized</option>
+          <option value="projecting" ${entity.astralState === 'projecting' ? 'selected' : ''}>Astral Only / Unmaterialized</option>
+        </select>
+      </div>
     </div>
     ${renderWeaponsEditor(entity.weapons)}
     ${renderEnhancementsEditor(entity.enhancements)}
@@ -365,6 +452,24 @@ function renderEntityFormModal(container, state, draftEntity) {
                 </select>
               </div>
             </div>
+            ${
+              draftEntity.type === ENTITY_TYPES.PC || draftEntity.type === ENTITY_TYPES.NPC
+                ? `
+              <div class="form-group">
+                <label>Matrix Persona Template Token (Cloned onto "Node" on Jack-In)</label>
+                <select class="form-control" name="matrixTokenId">
+                  <option value="">-- Default (Clone Physical Token) --</option>
+                  ${tokens
+                    .map((tok) => {
+                      const label = tok.text?.plainText || tok.name || tok.id;
+                      return `<option value="${escapeHtml(tok.id)}" ${draftEntity.matrixTokenId === tok.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                    })
+                    .join('')}
+                </select>
+              </div>
+            `
+                : ''
+            }
           `
               : ''
           }
@@ -499,6 +604,43 @@ function renderEntityFormModal(container, state, draftEntity) {
     });
   });
 
+  container.querySelector('#btn-add-prog')?.addEventListener('click', () => {
+    const nameEl = container.querySelector('#new-prog-name');
+    const catEl = container.querySelector('#new-prog-cat');
+    const ratEl = container.querySelector('#new-prog-rating');
+    const dmgEl = container.querySelector('#new-prog-dmg');
+    const newProg = createProgram({
+      name: nameEl.value.trim() || 'Program',
+      category: catEl.value || 'operational',
+      rating: clampInt(ratEl.value, 1, 15, 6),
+      damageCode: dmgEl.value.trim() || '6M',
+      active: true
+    });
+    setState({
+      modal: {
+        type: 'edit-entity',
+        entity: { ...draftEntity, programs: [...(draftEntity.programs || []), newProg] }
+      }
+    });
+  });
+
+  container.querySelectorAll('.prog-active-chk').forEach((chk) => {
+    chk.addEventListener('change', (e) => {
+      const idx = Number(e.target.closest('[data-prog-idx]').dataset.progIdx);
+      const nextProgs = [...(draftEntity.programs || [])];
+      if (nextProgs[idx]) nextProgs[idx] = { ...nextProgs[idx], active: e.target.checked };
+      draftEntity.programs = nextProgs;
+    });
+  });
+
+  container.querySelectorAll('.prog-remove-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      const idx = Number(e.target.closest('[data-prog-idx]').dataset.progIdx);
+      const nextProgs = (draftEntity.programs || []).filter((_, i) => i !== idx);
+      setState({ modal: { type: 'edit-entity', entity: { ...draftEntity, programs: nextProgs } } });
+    });
+  });
+
   container.querySelector('#btn-add-enh')?.addEventListener('click', () => {
     const nameEl = container.querySelector('#new-enh-name');
     const sourceEl = container.querySelector('#new-enh-source');
@@ -560,11 +702,15 @@ function renderEntityFormModal(container, state, draftEntity) {
     if (isGM) {
       updated.ownerId = sanitizeText(fd.get('ownerId'), 64, '');
       updated.tokenId = sanitizeText(fd.get('tokenId'), 64, '');
+      if (fd.has('matrixTokenId')) updated.matrixTokenId = sanitizeText(fd.get('matrixTokenId'), 64, '');
       updated.isVisible = fd.get('isVisible') === 'on';
       updated.inInitiative = fd.get('inInitiative') === 'on';
     }
 
     if (updated.type === ENTITY_TYPES.VEHICLE) {
+      if (fd.has('vehicleControlMode')) {
+        updated.vehicleControlMode = fd.get('vehicleControlMode') === 'autopilot' ? 'autopilot' : 'jumped_in';
+      }
       updated.vehicle = {
         handling: clampInt(fd.get('v_handling'), 1, 20, 4),
         speed: clampInt(fd.get('v_speed'), 0, 2000, 100),
@@ -583,6 +729,10 @@ function renderEntityFormModal(container, state, draftEntity) {
       };
       updated.deck = {
         mpcp: clampInt(fd.get('d_mpcp'), 1, 20, 6),
+        bod: clampInt(fd.get('d_bod'), 1, 20, 6),
+        evasion: clampInt(fd.get('d_evasion'), 1, 20, 6),
+        masking: clampInt(fd.get('d_masking'), 1, 20, 6),
+        sensor: clampInt(fd.get('d_sensor'), 1, 20, 6),
         hardening: clampInt(fd.get('d_hardening'), 0, 15, 2),
         activeMem: clampInt(fd.get('d_activeMem'), 0, 10000, 200),
         storageMem: clampInt(fd.get('d_storageMem'), 0, 10000, 500),
@@ -593,7 +743,7 @@ function renderEntityFormModal(container, state, draftEntity) {
     } else if (updated.type === ENTITY_TYPES.IC) {
       const rawClass = String(fd.get('ic_icClass') || 'White');
       updated.ic = {
-        icClass: ['White', 'Gray', 'Black'].includes(rawClass) ? rawClass : 'White',
+        icClass: ['White', 'Gray', 'Black', 'Trace', 'Tar', 'DataBomb'].includes(rawClass) ? rawClass : 'White',
         icType: sanitizeName(fd.get('ic_icType'), 'Probe'),
         rating: clampInt(fd.get('ic_rating'), 1, 20, 4)
       };
@@ -602,6 +752,8 @@ function renderEntityFormModal(container, state, draftEntity) {
       updated.skills = sanitizeText(fd.get('skills'), 600, '');
       updated.powersOrSpells = sanitizeText(fd.get('powersOrSpells'), 800, '');
       updated.initiativeDice = clampInt(fd.get('initiativeDice'), 1, 5, 1);
+      const rawAstral = String(fd.get('astralState') || 'physical');
+      updated.astralState = ['physical', 'perceiving', 'projecting'].includes(rawAstral) ? rawAstral : 'physical';
       updated.armor = {
         ballistic: clampInt(fd.get('ar_ballistic'), 0, 30, 0),
         impact: clampInt(fd.get('ar_impact'), 0, 30, 0)

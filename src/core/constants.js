@@ -24,6 +24,7 @@ export const TABS = {
 export const COMBAT_SUBTABS = {
   INITIATIVE: 'initiative',
   RESOLVER: 'resolver',
+  ENTITY_OPS: 'entity_ops',
   EXPLOSIVES: 'explosives',
   MODIFIERS: 'modifiers'
 };

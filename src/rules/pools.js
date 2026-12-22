@@ -69,11 +69,14 @@ export function computeDerivedStats(entity) {
   }
 
   const isProjecting = entity?.astralState === 'projecting';
-  const physicalRea = Math.floor((quickness + intelligence) / 2) + enhRea + vcr * 2;
+  // SR3 pp. 139, 299: VCR Reaction (+2/rating) & Init Dice (+1D6/rating) apply ONLY while jumped into a vehicle
+  const physicalRea = Math.floor((quickness + intelligence) / 2) + enhRea;
   const reaction = isProjecting ? intelligence + 20 : Math.max(1, physicalRea);
   const initiativeDice = isProjecting
     ? 1
-    : Math.max(1, (Number(entity?.initiativeDice) || 1) + enhDice + (vcr > 0 ? vcr : 0));
+    : Math.max(1, (Number(entity?.initiativeDice) || 1) + enhDice);
+  const riggedReaction = vcr > 0 ? Math.max(1, physicalRea + vcr * 2) : reaction;
+  const riggedInitiativeDice = vcr > 0 ? Math.max(1, initiativeDice + vcr) : initiativeDice;
 
   const ballistic = Number(entity?.armor?.ballistic) || 0;
   const impact = Number(entity?.armor?.impact) || 0;
@@ -83,7 +86,7 @@ export function computeDerivedStats(entity) {
   const combatMax = Math.max(0, Math.floor((quickness + intelligence + willpower) / 2) - armorEncumbrance);
   const spellMax = magic > 0 ? Math.floor((intelligence + willpower + magic) / 3) : 0;
   const astralMax = magic > 0 ? Math.floor((intelligence + willpower + charisma) / 2) : 0;
-  const controlMax = vcr > 0 ? reaction : 0;
+  const controlMax = vcr > 0 ? riggedReaction : 0;
 
   const prevPools = entity?.pools || {};
   const clampPool = (key, maxVal) => {
@@ -98,6 +101,8 @@ export function computeDerivedStats(entity) {
   return {
     reaction,
     initiativeDice,
+    riggedReaction,
+    riggedInitiativeDice,
     pools: {
       combat: clampPool('combat', combatMax),
       spell: clampPool('spell', spellMax),

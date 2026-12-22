@@ -17,7 +17,6 @@ import {
   clampInt,
   sanitizeDamageCode,
   sanitizeName,
-  sanitizeText,
   validateJsonContent
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
 
@@ -105,6 +104,26 @@ export function createWeapon({
   };
 }
 
+export function createProgram({
+  id = '',
+  name = 'Attack Utility',
+  category = 'attack',
+  rating = 5,
+  damageCode = '6M',
+  active = true
+} = {}) {
+  const validCats = ['operational', 'attack', 'defense', 'special'];
+  const cleanCat = validCats.includes(category) ? category : 'operational';
+  return {
+    id: sanitizeId(id, `prg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+    name: sanitizeName(name, 'Program'),
+    category: cleanCat,
+    rating: clampInt(rating, 1, 15, 5),
+    damageCode: cleanCat === 'attack' ? sanitizeDamageCode(damageCode, '6M') : '',
+    active: Boolean(active)
+  };
+}
+
 export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
   const id = `sr3_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -114,6 +133,8 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     type,
     ownerId: '',
     tokenId: '',
+    matrixTokenId: '',
+    spawnedTokenId: '',
     linkedHostId: '',
     isVisible: type === ENTITY_TYPES.PC,
     inInitiative: false,
@@ -123,6 +144,7 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     rolledPenalty: 0,
     enhancements: [],
     weapons: [],
+    programs: [],
     vision: VISION_MODES.NORMAL,
     movement: MOVEMENT_MODES.STATIONARY,
     recoil: 0,
@@ -141,6 +163,7 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
     return {
       ...base,
       name: 'New Vehicle / Drone',
+      vehicleControlMode: 'jumped_in',
       vehicle: {
         handling: 4,
         speed: 100,
@@ -162,6 +185,10 @@ export function createDefaultEntity(type = ENTITY_TYPES.NPC) {
       attributes: { intelligence: 5, willpower: 5 },
       deck: {
         mpcp: 6,
+        bod: 6,
+        evasion: 6,
+        masking: 6,
+        sensor: 6,
         hardening: 2,
         activeMem: 200,
         storageMem: 500,
@@ -228,9 +255,12 @@ export function normalizeImportedEntity(raw) {
     type,
     ownerId: sanitizeString(raw.ownerId, 64),
     tokenId: sanitizeString(raw.tokenId, 64),
+    matrixTokenId: sanitizeString(raw.matrixTokenId, 64),
+    spawnedTokenId: sanitizeString(raw.spawnedTokenId, 64),
     linkedHostId: sanitizeId(raw.linkedHostId, ''),
     isVisible: typeof raw.isVisible === 'boolean' ? raw.isVisible : type === ENTITY_TYPES.PC,
     inInitiative: Boolean(raw.inInitiative),
+    vehicleControlMode: raw.vehicleControlMode === 'autopilot' ? 'autopilot' : 'jumped_in',
     initiativeDice: clampInt(raw.initiativeDice, 1, 10, 1),
     initiativeRoll: clampInt(raw.initiativeRoll, 0, 100, 0),
     initiativeScore: clampInt(raw.initiativeScore, 0, 100, 0),
@@ -260,6 +290,9 @@ export function normalizeImportedEntity(raw) {
       : [],
     weapons: Array.isArray(raw.weapons)
       ? raw.weapons.slice(0, 20).map((w) => createWeapon(w))
+      : [],
+    programs: Array.isArray(raw.programs)
+      ? raw.programs.slice(0, 30).map((p) => createProgram(p))
       : [],
     actions: {
       free: Boolean(raw.actions?.free),
@@ -315,7 +348,7 @@ export function normalizeImportedEntity(raw) {
     normalized.deck = pickCleanNumbers(raw.deck, template.deck);
   }
   if (normalized.ic) {
-    const icClass = ['White', 'Gray', 'Black'].includes(raw.ic?.icClass)
+    const icClass = ['White', 'Gray', 'Black', 'Trace', 'Tar', 'DataBomb'].includes(raw.ic?.icClass)
       ? raw.ic.icClass
       : 'White';
     normalized.ic = {

@@ -66,6 +66,7 @@ export function getInitiativeProfile(entity, allEntities = []) {
   const isJumpedInVehicle =
     entity?.type === ENTITY_TYPES.VEHICLE &&
     Boolean(host) &&
+    entity.vehicleControlMode !== 'autopilot' &&
     (Number(host?.rigging?.vcrRating) || 0) > 0;
 
   const derived = isJumpedInVehicle
@@ -73,8 +74,12 @@ export function getInitiativeProfile(entity, allEntities = []) {
     : computeDerivedStats(entity);
   const modInfo = getInitiativePenalty(entity, allEntities);
 
-  const base = Number(derived.reaction) || 1;
-  const dice = Math.max(1, Number(derived.initiativeDice) || 1);
+  const base = isJumpedInVehicle
+    ? Number(derived.riggedReaction || derived.reaction) || 1
+    : Number(derived.reaction) || 1;
+  const dice = isJumpedInVehicle
+    ? Math.max(1, Number(derived.riggedInitiativeDice || derived.initiativeDice) || 1)
+    : Math.max(1, Number(derived.initiativeDice) || 1);
   const effectiveBase = modInfo.incapacitated ? 0 : Math.max(0, base - modInfo.penalty);
 
   return {

@@ -1,7 +1,8 @@
 /**
  * SR3 Matrix & Cybercombat rules engine.
- * Computes Deck/IC profiles, Host subsystem operation TNs, Security Tally gains,
- * and White/Gray/Black IC damage & resistance (blocking Hacking Pool vs biofeedback).
+ * Computes Deck/Persona attributes (MPCP, Bod, Evasion, Masking, Sensor),
+ * active defensive utilities (Armor, Shield, Sleaze), Host subsystem operation TNs,
+ * Security Tally gains, and White/Gray/Black/Trace/Tar/DataBomb IC resolution.
  */
 import { ALERT_STATES, ENTITY_TYPES, MATRIX_OPERATIONS } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
 import { getWoundModifier } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
@@ -32,20 +33,53 @@ export function getDefaultMatrixHost() {
   };
 }
 
+export function getActiveProgramBonuses(entity) {
+  const progs = Array.isArray(entity?.programs) ? entity.programs : [];
+  let armorRating = 0;
+  let shieldRating = 0;
+  let sleazeRating = 0;
+
+  for (const p of progs) {
+    if (!p || p.active === false) continue;
+    const nm = String(p.name || '').toLowerCase();
+    const r = Math.max(0, Number(p.rating) || 0);
+    if (p.category === 'defense' || /armor|shield|sleaze/i.test(nm)) {
+      if (nm.includes('armor')) armorRating = Math.max(armorRating, r);
+      else if (nm.includes('shield')) shieldRating = Math.max(shieldRating, r);
+      else if (nm.includes('sleaze')) sleazeRating = Math.max(sleazeRating, r);
+    }
+  }
+  return { armorRating, shieldRating, sleazeRating };
+}
+
 export function getMatrixProfile(entity) {
   if (entity?.type === ENTITY_TYPES.IC) {
     const rating = Math.max(1, Number(entity.ic?.rating) || 4);
     const icClass = entity.ic?.icClass || 'White';
+    const damageCategory =
+      icClass === 'Black'
+        ? 'physical'
+        : icClass === 'Gray'
+          ? 'stun'
+          : icClass === 'Trace' || icClass === 'Tar'
+            ? 'special'
+            : 'persona';
     return {
       isIC: true,
       icClass,
       icType: entity.ic?.icType || 'Probe',
       rating,
+      bod: rating,
+      evasion: rating,
+      masking: rating,
+      sensor: rating,
       reaction: rating + 4,
       initDice: 2,
       detectionFactor: rating,
       hardening: 0,
-      damageCategory: icClass === 'Black' ? 'physical' : icClass === 'Gray' ? 'stun' : 'persona'
+      armorUtility: 0,
+      shieldUtility: 0,
+      damageCategory
     };
   }
 
@@ -53,19 +87,39 @@ export function getMatrixProfile(entity) {
   const wilAttr = Math.max(1, Number(entity?.attributes?.willpower) || 4);
   const deck = entity?.deck || {};
   const mpcp = Math.max(1, Number(deck.mpcp) || 6);
+  const bod = Math.max(1, Number(deck.bod) || mpcp);
+  const evasion = Math.max(1, Number(deck.evasion) || mpcp);
+  const masking = Math.max(1, Number(deck.masking) || mpcp);
+  const sensor = Math.max(1, Number(deck.sensor) || mpcp);
   const respInc = Math.max(0, Number(deck.responseIncrease) || 0);
+  const bonuses = getActiveProgramBonuses(entity);
+
+  const baseDf = Math.max(1, Number(deck.detectionFactor) || masking);
+  const effectiveDf = Math.max(baseDf, Math.floor((masking + bonuses.sleazeRating) / 2) + (bonuses.sleazeRating > 0 ? 1 : 0));
 
   return {
     isIC: false,
     mpcp,
+    bod,
+    evasion,
+    masking,
+    sensor,
     hardening: Math.max(0, Number(deck.hardening) || 0),
-    detectionFactor: Math.max(1, Number(deck.detectionFactor) || mpcp),
+    armorUtility: bonuses.armorRating,
+    shieldUtility: bonuses.shieldRating,
+    sleazeUtility: bonuses.sleazeRating,
+    detectionFactor: effectiveDf,
     reaction: intAttr + respInc * 2,
     initDice: 1 + respInc,
     willpower: wilAttr
   };
 }
 
+/**
+ * SR3 System Operations (SR3 p. 213):
+ * - Decker rolls Computer Skill (capped by Utility Rating if > 0) + Hacking Pool vs. Subsystem Rating + Alert + Wounds.
+ * - Host rolls Security Rating vs. Decker's Detection Factor (Masking / Sleaze).
+ */
 export function calculateSystemOperation(decker, host, opForm) {
   const op = MATRIX_OPERATIONS.find((o) => o.id === opForm.operationId) || MATRIX_OPERATIONS[0];
   const alert = ALERT_STATES.find((a) => a.id === host.alertState) || ALERT_STATES[0];
@@ -76,10 +130,13 @@ export function calculateSystemOperation(decker, host, opForm) {
   const stunMod = getWoundModifier(decker?.condition?.stun || 0) || 0;
   const woundTn = personaMod + physMod + stunMod;
 
-  const utilBonus = Math.max(0, Number(opForm.utilityRating) || 0);
-  const effectiveTn = Math.max(2, subsystemRating + alert.tnMod + op.baseTnMod + woundTn - Math.floor(utilBonus / 2));
+  const rawSkill = Math.max(1, Number(opForm.computerSkill) || 1);
+  const utilRating = Math.max(0, Number(opForm.utilityRating) || 0);
+  // SR3: Utility Rating caps effective Computer Skill dice for operational tests (if utility is used)
+  const effectiveSkill = utilRating > 0 ? Math.min(rawSkill, utilRating) : rawSkill;
+  const effectiveTn = Math.max(2, subsystemRating + alert.tnMod + op.baseTnMod + woundTn);
   const totalDeckerDice =
-    (Number(opForm.computerSkill) || 1) + Math.max(0, Number(opForm.hackingPoolSpend) || 0);
+    effectiveSkill + Math.max(0, Number(opForm.hackingPoolSpend) || 0);
 
   const hostRollDice = Math.max(1, Number(host.securityRating) || 4);
   const deckProfile = getMatrixProfile(decker);
@@ -88,6 +145,7 @@ export function calculateSystemOperation(decker, host, opForm) {
   return {
     operation: op,
     subsystemRating,
+    effectiveSkill,
     effectiveTn,
     totalDeckerDice,
     hostRollDice,
@@ -103,6 +161,11 @@ export function calculateSecurityTallyGain(operation, deckerSuccesses, hostSucce
   return netHost;
 }
 
+/**
+ * SR3 Cybercombat Damage & Resistance:
+ * - White IC / Attack Utility: Resisted with Persona Bod (+ Hacking Pool), Power reduced by Hardening + Armor Utility.
+ * - Gray IC (Stun) / Black IC (Physical): Resisted with Willpower (NO Hacking Pool, NO Hardening/Armor).
+ */
 export function calculateCybercombatOutcome({
   attacker,
   defender,
@@ -116,7 +179,7 @@ export function calculateCybercombatOutcome({
   const basePower = match ? Math.max(1, Number(match[1]) || 6) : 6;
   const baseLevelIdx = match ? Math.max(1, DAMAGE_LEVELS.indexOf(match[2])) : 2;
 
-  const stageUp = Math.floor(Math.max(0, netAttackSuccesses - 1) / 2);
+  const stageUp = Math.floor(Math.max(0, Number(netAttackSuccesses) || 0) / 2);
   const virtualIdx = baseLevelIdx + stageUp;
   const overflow = Math.max(0, virtualIdx - 4);
   const stagedPower = basePower + overflow;
@@ -124,13 +187,13 @@ export function calculateCybercombatOutcome({
 
   const defProf = getMatrixProfile(defender);
   const resistanceMitigation =
-    damageCategory === 'persona' ? defProf.hardening : 0;
+    damageCategory === 'persona' ? defProf.hardening + (defProf.armorUtility || 0) : 0;
 
   const resistanceTn = Math.max(2, stagedPower - resistanceMitigation);
   const baseResistanceDice = defProf.isIC
     ? defProf.rating
     : damageCategory === 'persona'
-      ? defProf.mpcp
+      ? defProf.bod
       : defProf.willpower;
 
   const allowHackingPool = !defProf.isIC && damageCategory === 'persona';
@@ -143,6 +206,7 @@ export function calculateCybercombatOutcome({
     damageCategory,
     stagedPower,
     stagedLevel,
+    resistanceMitigation,
     resistanceTn,
     baseResistanceDice,
     allowHackingPool,

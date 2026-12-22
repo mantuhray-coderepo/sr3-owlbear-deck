@@ -63,8 +63,7 @@ export function calculateSpellcastingParameters(caster, target, form, environmen
 }
 
 export function calculateSpellDrainOutcome(caster, spellParams, drainSuccesses = 0, environment = null, allEntities = []) {
-  const casterMods = getCombatantModifierBreakdown(caster, environment, allEntities);
-  const effectiveDrainTn = Math.max(2, spellParams.drainTn + casterMods.woundTn + casterMods.sustainTn);
+  const effectiveDrainTn = Math.max(2, spellParams.drainTn);
   const stageDown = Math.floor((Number(drainSuccesses) || 0) / 2);
   const finalIdx = Math.max(0, spellParams.baseLevelIdx - stageDown);
   const finalLevel = DRAIN_LEVELS[finalIdx];
@@ -154,7 +153,7 @@ export function calculateAstralDamage({
   const defProfile = getAstralProfile(defender);
   const basePower = atkProfile.baseAstralDamagePower + (Number(weaponFocusRating) || 0);
 
-  const stageUp = Math.floor(Math.max(0, netAttackSuccesses - 1) / 2);
+  const stageUp = Math.floor(Math.max(0, Number(netAttackSuccesses) || 0) / 2);
   const virtualIdx = 2 + stageUp;
   const overflow = Math.max(0, virtualIdx - 4);
   const stagedPower = basePower + overflow;

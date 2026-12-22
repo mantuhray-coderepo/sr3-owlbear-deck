@@ -17,7 +17,9 @@ export function getDefaultDisplayConfig() {
     showTokenName: true,
     showWoundStun: true,
     showWhenUninjured: true,
-    enableSpellcastFx: true
+    enableSpellcastFx: true,
+    autoFocusCamera: true,
+    allowPlayerCombatRolls: true
   };
 }
 

@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SR3 Tactical — Character &amp; Template Builder (sr3-tactical-v1)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-main: #0b0e14;
+      --bg-card: #131822;
+      --bg-input: #0f131b;
+      --border-color: #252f42;
+      --text-primary: #e6e8ec;
+      --text-muted: #8b95a5;
+      --accent-primary: #00f0ff;
+      --accent-secondary: #ff2a6d;
+      --accent-amber: #f59e0b;
+      --accent-green: #10b981;
+      --accent-purple: #a855f7;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .font-mono-sr3 {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .sr3-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 0.5rem;
+    }
+
+    .sr3-input, .sr3-select, .sr3-textarea {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 0.375rem;
+      padding: 0.375rem 0.5rem;
+      font-size: 0.8125rem;
+      width: 100%;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .sr3-input:focus, .sr3-select:focus, .sr3-textarea:focus {
+      outline: none;
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.25);
+    }
+
+    .sr3-label {
+      display: block;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+    }
+
+    .sr3-btn {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      border-radius: 0.375rem;
+      padding: 0.375rem 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+    }
+
+    .sr3-btn:hover:not(:disabled) {
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+
+    .sr3-btn-primary {
+      background-color: rgba(0, 240, 255, 0.12);
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+
+    .sr3-btn-primary:hover:not(:disabled) {
+      background-color: rgba(0, 240, 255, 0.22);
+    }
+
+    .sr3-btn-danger {
+      background-color: rgba(255, 42, 109, 0.12);
+      border-color: var(--accent-secondary);
+      color: var(--accent-secondary);
+    }
+
+    .sr3-btn-danger:hover:not(:disabled) {
+      background-color: rgba(255, 42, 109, 0.24);
+    }
+
+    .sr3-btn-green {
+      background-color: rgba(16, 185, 129, 0.12);
+      border-color: var(--accent-green);
+      color: var(--accent-green);
+    }
+
+    .sr3-btn-green:hover:not(:disabled) {
+      background-color: rgba(16, 185, 129, 0.24);
+    }
+
+    .badge-type {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 0.125rem 0.45rem;
+      border-radius: 0.25rem;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-input);
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-main); }
+    ::-webkit-scrollbar-thumb { background: #252f42; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b4a66; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header Bar -->
+  <header class="bg-[#080a0f] border-b border-[#252f42] px-4 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded bg-[#00f0ff]/10 border border-[#00f0ff] flex items-center justify-center font-mono-sr3 font-bold text-[#00f0ff] text-sm">
+        SR3
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-wider text-[#00f0ff]">SR3 TACTICAL BUILDER</h1>
+          <span class="badge-type text-[#10b981] border-[#10b981]/40">schema: sr3-tactical-v1</span>
+        </div>
+        <p class="text-xs text-[#8b95a5]">Shadowrun 3rd Edition Character, Vehicle, Matrix &amp; Encounter Template Forge</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" id="btn-open-import" class="sr3-btn">
+        <span>⬆ Import JSON</span>
+      </button>
+      <button type="button" id="btn-copy-bundle" class="sr3-btn sr3-btn-primary">
+        <span>📋 Copy Bundle JSON</span>
+      </button>
+      <button type="button" id="btn-download-bundle" class="sr3-btn sr3-btn-green">
+        <span>⬇ Download .json</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast / Status Banner -->
+  <div id="toast-banner" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-md border text-xs font-semibold shadow-lg transition-all"></div>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- LEFT COLUMN: Encounter Bundle & Quick Presets (3 cols) -->
+    <aside class="lg:col-span-3 flex flex-col gap-4">
+
+      <!-- Quick-Load Archetype Presets -->
+      <div class="sr3-card p-3">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold tracking-wider uppercase text-[#00f0ff]">Quick-Load Presets</h2>
+          <span class="text-[10px] text-[#8b95a5]">Adds to Bundle</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5" id="preset-buttons">
+          <button type="button" data-preset="street_samurai" class="sr3-btn justify-between text-left">
+            <span>⚔️ Street Samurai</span>
+            <span class="badge-type text-[#10b981]">PC</span>
+          </button>
+          <button type="button" data-preset="combat_mage" class="sr3-btn justify-between text-left">
+            <span>🔮 Combat Mage</span>
+            <span class="badge-type text-[#a855f7]">PC</span>
+          </button>
+          <button type="button" data-preset="rigger" class="sr3-btn justify-between text-left">
+            <span>🎛️ Rigger (VCR-2)</span>
+            <span class="badge-type text-[#10b981]">PC</span>
+          </button>
+          <button type="button" data-preset="decker_bundle" class="sr3-btn justify-between text-left">
+            <span>💻 Decker + Matrix Persona</span>
+            <span class="badge-type text-[#00f0ff]">2x LINKED</span>
+          </button>
+          <button type="button" data-preset="doberman" class="sr3-btn justify-between text-left">
+            <span>🤖 GM-Nissan Doberman</span>
+            <span class="badge-type text-[#38bdf8]">VEH</span>
+          </button>
+          <button type="button" data-preset="corp_sec" class="sr3-btn justify-between text-left">
+            <span>🛡️ Corp Sec Trooper</span>
+            <span class="badge-type text-[#f59e0b]">NPC</span>
+          </button>
+          <button type="button" data-preset="spirit" class="sr3-btn justify-between text-left">
+            <span>👻 Fire Elemental (F5)</span>
+            <span class="badge-type text-[#a855f7]">CRITTER</span>
+          </button>
+          <button type="button" data-preset="ic_construct" class="sr3-btn justify-between text-left">
+            <span>🛑 Black Hammer IC (R6)</span>
+            <span class="badge-type text-[#ff2a6d]">IC</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Encounter Roster / Bundle List -->
+      <div class="sr3-card p-3 flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold tracking-wider uppercase text-[#00f0ff]">
+            Encounter Bundle (<span id="bundle-count">0</span>)
+          </h2>
+          <div class="flex gap-1">
+            <button type="button" id="btn-new-blank" class="sr3-btn sr3-btn-primary text-[11px] px-2 py-1">+ Blank</button>
+            <button type="button" id="btn-clear-bundle" class="sr3-btn sr3-btn-danger text-[11px] px-2 py-1" title="Reset bundle to single blank entity">Clear</button>
+          </div>
+        </div>
+        <p class="text-[11px] text-[#8b95a5] mb-2">
+          Select an entity to edit. Linked hosts (Rigger / Decker) populate automatically across the bundle.
+        </p>
+
+        <div id="bundle-list" class="space-y-1.5 overflow-y-auto max-h-[420px] pr-1"></div>
+      </div>
+
+    </aside>
+
+    <!-- CENTER COLUMN: Active Entity Form Editor (5 cols) -->
+    <main class="lg:col-span-5 flex flex-col gap-4">
+      <div class="sr3-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#252f42]">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[#8b95a5] block">Active Template Editor</span>
+            <h2 id="editor-heading" class="text-base font-bold text-[#e6e8ec]">New Combatant</h2>
+          </div>
+          <div class="flex gap-1.5">
+            <button type="button" id="btn-duplicate-entity" class="sr3-btn text-xs">Duplicate</button>
+            <button type="button" id="btn-delete-entity" class="sr3-btn sr3-btn-danger text-xs">Delete</button>
+          </div>
+        </div>
+
+        <!-- Common Identity & Flags -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 mb-3">
+          <div class="sm:col-span-7">
+            <label class="sr3-label" for="f-name">Entity Name</label>
+            <input type="text" id="f-name" class="sr3-input" maxlength="60" placeholder="e.g. Street Samurai" />
+          </div>
+          <div class="sm:col-span-5">
+            <label class="sr3-label" for="f-type">Entity Type</label>
+            <select id="f-type" class="sr3-select">
+              <option value="pc">PC (Player Character)</option>
+              <option value="npc">NPC (Non-Player Character)</option>
+              <option value="critter">Critter / Spirit</option>
+              <option value="vehicle">Vehicle / Drone</option>
+              <option value="matrix">Matrix Persona</option>
+              <option value="ic">IC Construct</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 mb-3">
+          <div class="sm:col-span-6">
+            <label class="sr3-label" for="f-id">Entity ID (Unique)</label>
+            <div class="flex gap-1">
+              <input type="text" id="f-id" class="sr3-input font-mono-sr3 text-xs" maxlength="64" />
+              <button type="button" id="btn-regen-id" class="sr3-btn px-2" title="Generate new unique ID">↻</button>
+            </div>
+          </div>
+          <div class="sm:col-span-6" id="linked-host-wrapper">
+            <label class="sr3-label" for="f-linked-host">Linked Physical Host (Rigger / Decker)</label>
+            <select id="f-linked-host" class="sr3-select">
+              <option value="">-- None (Standalone) --</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 mb-4 pb-3 border-b border-[#252f42]">
+          <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+            <input type="checkbox" id="f-visible" class="accent-[#00f0ff]" />
+            <span>Visible to Players (<code class="font-mono-sr3 text-[#00f0ff]">isVisible</code>)</span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+            <input type="checkbox" id="f-init" class="accent-[#00f0ff]" />
+            <span>Start in Initiative (<code class="font-mono-sr3 text-[#00f0ff]">inInitiative</code>)</span>
+          </label>
+        </div>
+
+        <!-- Dynamic Type-Specific Fields Mount -->
+        <div id="dynamic-type-fields" class="space-y-4"></div>
+
+        <!-- Notes -->
+        <div class="mt-4 pt-3 border-t border-[#252f42]">
+          <label class="sr3-label" for="f-notes">Tactical Notes / Bio</label>
+          <textarea id="f-notes" rows="2" maxlength="1000" class="sr3-textarea" placeholder="Roleplay notes, tactical doctrine, cyberware details..."></textarea>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT COLUMN: Live SR3 Derived Stats & JSON Preview (4 cols) -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- Live SR3 Derived Stats Preview -->
+      <div class="sr3-card p-3">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold tracking-wider uppercase text-[#00f0ff]">Live SR3 Derived Stats Preview</h2>
+          <span id="derived-plane-badge" class="badge-type text-[#00f0ff]">PHYS</span>
+        </div>
+        <div id="derived-stats-panel" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Live JSON Output Drawer / Panel -->
+      <div class="sr3-card p-3 flex-1 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-1 bg-[#0f131b] p-0.5 rounded border border-[#252f42]">
+            <button type="button" id="tab-json-bundle" class="px-2.5 py-1 rounded text-[11px] font-bold bg-[#131822] text-[#00f0ff]">
+              Full Bundle (<span id="json-bundle-count">1</span>)
+            </button>
+            <button type="button" id="tab-json-single" class="px-2.5 py-1 rounded text-[11px] font-bold text-[#8b95a5] hover:text-[#e6e8ec]">
+              Active Entity Only
+            </button>
+          </div>
+          <div class="flex gap-1.5">
+            <button type="button" id="btn-copy-active-json" class="sr3-btn sr3-btn-primary text-[11px] px-2 py-1">Copy JSON</button>
+            <button type="button" id="btn-download-active-json" class="sr3-btn sr3-btn-green text-[11px] px-2 py-1">Download</button>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-[#8b95a5] mb-2">
+          Ready for Owlbear Rodeo: <span class="text-[#e6e8ec] font-semibold">SR3 Tactical &rarr; Roster &rarr; JSON &rarr; Merge Entities</span>.
+        </p>
+
+        <pre id="json-preview-output" class="font-mono-sr3 text-[11px] leading-relaxed bg-[#090c12] border border-[#252f42] rounded p-3 overflow-auto flex-1 max-h-[520px] text-[#10b981] select-all"></pre>
+      </div>
+
+    </section>
+  </div>
+
+  <!-- Import JSON Modal -->
+  <div id="import-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="sr3-card max-w-xl w-full p-4 border-[#00f0ff]">
+      <div class="flex items-center justify-between pb-2 mb-3 border-b border-[#252f42]">
+        <h3 class="text-sm font-bold text-[#00f0ff]">Import SR3 Tactical JSON (sr3-tactical-v1)</h3>
+        <button type="button" id="btn-close-import" class="sr3-btn px-2 py-0.5">✕</button>
+      </div>
+
+      <div class="mb-3">
+        <label class="sr3-label" for="import-file-input">Upload .json File</label>
+        <input type="file" id="import-file-input" accept=".json,application/json" class="sr3-input text-xs" />
+      </div>
+
+      <div class="mb-3">
+        <label class="sr3-label" for="import-textarea">Or Paste JSON Payload</label>
+        <textarea id="import-textarea" rows="10" class="sr3-textarea font-mono-sr3 text-xs" placeholder='{"schema":"sr3-tactical-v1","entities":[...]}'></textarea>
+        <p id="import-error" class="text-xs text-[#ff2a6d] mt-1 hidden"></p>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-[#252f42]">
+        <button type="button" id="btn-import-merge" class="sr3-btn sr3-btn-primary">Merge into Bundle</button>
+        <button type="button" id="btn-import-replace" class="sr3-btn sr3-btn-danger">Replace Bundle</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SR3 TACTICAL CONSTANTS & SCHEMA HELPERS (v1 / v2.3 Compatible)
+    // =========================================================================
+    const ENTITY_TYPES = {
+      PC: 'pc',
+      NPC: 'npc',
+      CRITTER: 'critter',
+      VEHICLE: 'vehicle',
+      MATRIX: 'matrix',
+      IC: 'ic'
+    };
+
+    const TYPE_META = {
+      pc: { label: 'PC', color: '#10b981' },
+      npc: { label: 'NPC', color: '#f59e0b' },
+      critter: { label: 'CRITTER', color: '#a855f7' },
+      vehicle: { label: 'VEHICLE', color: '#38bdf8' },
+      matrix: { label: 'MATRIX', color: '#00f0ff' },
+      ic: { label: 'IC', color: '#ff2a6d' }
+    };
+
+    const AMMO_TYPES = [
+      { id: 'regular', label: 'Regular' },
+      { id: 'apds', label: 'APDS (-2 Armor)' },
+      { id: 'explosive', label: 'Explosive (+1 Pwr)' },
+      { id: 'flechette', label: 'Flechette (+1 Lvl / +2 Arm)' },
+      { id: 'gel', label: 'Gel (-1 Pwr, Stun)' },
+      { id: 'tracer', label: 'Tracer (-1 Recoil BF/FA)' }
+    ];
+
+    const FIRING_MODES = [
+      { id: 'ss', label: 'SS (Single-Shot)' },
+      { id: 'sa', label: 'SA (Semi-Auto)' },
+      { id: 'bf', label: 'BF (Burst-Fire)' },
+      { id: 'fa', label: 'FA (Full-Auto)' },
+      { id: 'melee', label: 'Melee' }
+    ];
+
+    const RELOAD_METHODS = [
+      { id: 'clip', label: 'Clip (Simple)' },
+      { id: 'cylinder', label: 'Cylinder (Complex)' },
+      { id: 'belt', label: 'Belt / Drum (Complex)' }
+    ];
+
+    const ENHANCEMENT_SOURCES = [
+      { id: 'cyberware', label: 'Cyberware' },
+      { id: 'bioware', label: 'Bioware' },
+      { id: 'magic', label: 'Magic / Spell' },
+      { id: 'adept', label: 'Adept Power' },
+      { id: 'other', label: 'Other' }
+    ];
+
+    const PROGRAM_CATEGORIES = [
+      { id: 'operational', label: 'Operational' },
+      { id: 'attack', label: 'Attack' },
+      { id: 'defense', label: 'Defense (Armor/Shield/Sleaze)' },
+      { id: 'special', label: 'Special' }
+    ];
+
+    const IC_CLASSES = [
+      { id: 'White', label: 'White IC (Persona)' },
+      { id: 'Gray', label: 'Gray IC (Stun Biofeedback)' },
+      { id: 'Black', label: 'Black IC (Phys Biofeedback)' },
+      { id: 'Trace', label: 'Trace IC (Location Lock)' },
+      { id: 'Tar', label: 'Tar Baby / Tar Pit (Crash Program)' },
+      { id: 'DataBomb', label: 'Data Bomb' }
+    ];
+
+    function genId(prefix = 'sr3') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function clampInt(val, min, max, fallback = 0) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(min, Math.min(max, Math.trunc(n)));
+    }
+
+    function clampFloat(val, min, max, fallback = 6) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.round(Math.max(min, Math.min(max, n)) * 100) / 100;
+    }
+
+    function sanitizeDamageCode(val, fallback = '9M') {
+      const clean = String(val ?? '').trim().toUpperCase();
+      const m = clean.match(/^(\d{1,2})\s*([LMSD])/);
+      if (!m) return fallback;
+      return `${clampInt(m[1], 1, 30, 9)}${m[2]}`;
+    }
+
+    function createDefaultEntity(type = ENTITY_TYPES.NPC) {
+      const base = {
+        id: genId(type),
+        name: 'New Combatant',
+        type,
+        ownerId: '',
+        tokenId: '',
+        matrixTokenId: '',
+        spawnedTokenId: '',
+        linkedHostId: '',
+        isVisible: type === ENTITY_TYPES.PC,
+        inInitiative: false,
+        initiativeDice: 1,
+        vision: 'normal',
+        movement: 'stationary',
+        recoil: 0,
+        smartlinkActive: false,
+        sustainedSpells: 0,
+        tempInitMod: 0,
+        customTnMod: 0,
+        astralState: 'physical',
+        enhancements: [],
+        weapons: [],
+        programs: [],
+        spirits: [],
+        condition: { physical: 0, stun: 0, persona: 0, physicalOverflow: 0 },
+        notes: ''
+      };
+
+      if (type === ENTITY_TYPES.VEHICLE) {
+        return {
+          ...base,
+          name: 'New Vehicle / Drone',
+          vehicleControlMode: 'jumped_in',
+          vehicle: {
+            handling: 4,
+            speed: 100,
+            accel: 10,
+            body: 3,
+            armor: 0,
+            sig: 2,
+            autonav: 2,
+            pilot: 0,
+            sensor: 2
+          }
+        };
+      }
+
+      if (type === ENTITY_TYPES.MATRIX) {
+        return {
+          ...base,
+          name: 'New Decker Persona',
+          attributes: { intelligence: 5, willpower: 5 },
+          deck: {
+            mpcp: 6,
+            bod: 6,
+            evasion: 6,
+            masking: 6,
+            sensor: 6,
+            hardening: 2,
+            activeMem: 200,
+            storageMem: 500,
+            ioSpeed: 200,
+            responseIncrease: 1,
+            detectionFactor: 6
+          }
+        };
+      }
+
+      if (type === ENTITY_TYPES.IC) {
+        return {
+          ...base,
+          name: 'New IC Construct',
+          ic: {
+            icClass: 'White',
+            icType: 'Probe',
+            rating: 4
+          }
+        };
+      }
+
+      return {
+        ...base,
+        name: type === ENTITY_TYPES.CRITTER ? 'New Critter / Spirit' : type === ENTITY_TYPES.PC ? 'New Shadowrunner' : 'New NPC',
+        metatype: type === ENTITY_TYPES.CRITTER ? 'Spirit / Paracritter' : 'Human',
+        attributes: {
+          body: 4,
+          quickness: 4,
+          strength: 4,
+          charisma: 3,
+          intelligence: 4,
+          willpower: 4,
+          essence: 6,
+          magic: 0,
+          reactionMod: 0
+        },
+        armor: { ballistic: 0, impact: 0 },
+        rigging: { vcrRating: 0 },
+        skills: '',
+        powersOrSpells: ''
+      };
+    }
+
+    // =========================================================================
+    // EXACT SR3 DERIVED STATS ENGINE (Matches src/rules/pools.js & vehicles.js)
+    // =========================================================================
+    function computeSR3Preview(entity, allEntities) {
+      const type = entity.type;
+
+      if (type === ENTITY_TYPES.IC) {
+        const rating = Math.max(1, Number(entity.ic?.rating) || 4);
+        return {
+          badge: 'IC',
+          reaction: rating + 4,
+          initDice: 2,
+          pools: [],
+          notes: [`IC Class: ${entity.ic?.icClass || 'White'} (${entity.ic?.icType || 'Probe'})`, `Rating: ${rating}`]
+        };
+      }
+
+      if (type === ENTITY_TYPES.VEHICLE) {
+        const v = entity.vehicle || {};
+        const host = entity.linkedHostId ? allEntities.find((e) => e.id === entity.linkedHostId) : null;
+        const vcr = Math.max(0, Number(host?.rigging?.vcrRating) || 0);
+        const isAutopilot = entity.vehicleControlMode === 'autopilot';
+        const isJumpedIn = Boolean(host) && vcr > 0 && !isAutopilot;
+
+        const autonav = Number(v.autonav) || 2;
+        const pilot = Number(v.pilot) || 0;
+        const baseRea = pilot > 0 ? pilot + 2 : autonav + 2;
+
+        if (isJumpedIn) {
+          const hostStats = computeSR3Preview(host, allEntities);
+          const effHandling = Math.max(2, (Number(v.handling) || 4) - vcr);
+          return {
+            badge: `JUMPED IN (VCR-${vcr})`,
+            reaction: hostStats.riggedReaction,
+            initDice: hostStats.riggedInitiativeDice,
+            pools: [{ label: 'Rigger Control Pool', val: hostStats.riggedReaction }],
+            notes: [
+              `Linked Rigger: ${host.name}`,
+              `Handling: ${v.handling} → ${effHandling} (-${vcr} VCR, min 2)`,
+              `Hardened Armor: ${v.armor || 0} (+${Math.floor((Number(v.armor) || 0) / 2)} Auto Soak)`
+            ]
+          };
+        }
+
+        return {
+          badge: isAutopilot ? 'AUTOPILOT' : 'STANDALONE VEH',
+          reaction: baseRea,
+          initDice: 2,
+          pools: [],
+          notes: [
+            host ? `Linked to ${host.name} (Currently in Autopilot mode)` : 'Unlinked / Autonomous',
+            `Handling: ${v.handling || 4} (Base)`,
+            `Pilot: ${pilot} • Autonav: ${autonav} • Sensor: ${v.sensor || 2}`
+          ]
+        };
+      }
+
+      if (type === ENTITY_TYPES.MATRIX) {
+        const intAttr = Math.max(1, Number(entity.attributes?.intelligence) || 4);
+        const mpcp = Math.max(1, Number(entity.deck?.mpcp) || 6);
+        const respInc = Math.max(0, Number(entity.deck?.responseIncrease) || 0);
+        const hackingMax = Math.floor((intAttr + mpcp) / 3);
+        const host = entity.linkedHostId ? allEntities.find((e) => e.id === entity.linkedHostId) : null;
+
+        let sleaze = 0;
+        let armorU = 0;
+        let shieldU = 0;
+        for (const p of entity.programs || []) {
+          if (!p || p.active === false) continue;
+          const nm = String(p.name || '').toLowerCase();
+          const r = Number(p.rating) || 0;
+          if (nm.includes('sleaze')) sleaze = Math.max(sleaze, r);
+          if (nm.includes('armor')) armorU = Math.max(armorU, r);
+          if (nm.includes('shield')) shieldU = Math.max(shieldU, r);
+        }
+        const baseDf = Number(entity.deck?.detectionFactor) || Number(entity.deck?.masking) || mpcp;
+        const effDf = Math.max(baseDf, Math.floor(((Number(entity.deck?.masking) || mpcp) + sleaze) / 2) + (sleaze > 0 ? 1 : 0));
+
+        return {
+          badge: 'MATRIX',
+          reaction: intAttr + respInc * 2,
+          initDice: 1 + respInc,
+          pools: [{ label: 'Hacking Pool', val: hackingMax }],
+          notes: [
+            host ? `Meat-Body Link: ${host.name}` : 'Unlinked Persona',
+            `Effective DF: ${effDf} • Hardening: ${entity.deck?.hardening || 0}`,
+            `Active Defenses: Armor +${armorU} • Shield +${shieldU} • Sleaze ${sleaze}`
+          ]
+        };
+      }
+
+      // PC / NPC / Critter
+      const a = entity.attributes || {};
+      const qck = Math.max(1, Number(a.quickness) || 4);
+      const cha = Math.max(1, Number(a.charisma) || 3);
+      const int = Math.max(1, Number(a.intelligence) || 4);
+      const wil = Math.max(1, Number(a.willpower) || 4);
+      const mag = Math.max(0, Number(a.magic) || 0);
+      const vcr = Math.max(0, Number(entity.rigging?.vcrRating) || 0);
+
+      let enhRea = Number(a.reactionMod) || 0;
+      let enhDice = 0;
+      for (const enh of entity.enhancements || []) {
+        if (enh && enh.active !== false) {
+          enhRea += Number(enh.reactionMod) || 0;
+          enhDice += Number(enh.initDiceMod) || 0;
+        }
+      }
+
+      const isProjecting = entity.astralState === 'projecting';
+      const physicalRea = Math.floor((qck + int) / 2) + enhRea;
+      const reaction = isProjecting ? int + 20 : Math.max(1, physicalRea);
+      const initDice = isProjecting ? 1 : Math.max(1, (Number(entity.initiativeDice) || 1) + enhDice);
+      const riggedReaction = vcr > 0 ? Math.max(1, physicalRea + vcr * 2) : reaction;
+      const riggedInitiativeDice = vcr > 0 ? Math.max(1, initDice + vcr) : initDice;
+
+      const bal = Number(entity.armor?.ballistic) || 0;
+      const imp = Number(entity.armor?.impact) || 0;
+      const maxArmor = Math.max(bal, imp);
+      const encumbrance = maxArmor > qck ? Math.floor((maxArmor - qck) / 2) : 0;
+
+      const combatPool = Math.max(0, Math.floor((qck + int + wil) / 2) - encumbrance);
+      const spellPool = mag > 0 ? Math.floor((int + wil + mag) / 3) : 0;
+      const astralPool = mag > 0 ? Math.floor((int + wil + cha) / 2) : 0;
+      const controlPool = vcr > 0 ? riggedReaction : 0;
+
+      const pools = [{ label: 'Combat Pool', val: combatPool }];
+      if (spellPool > 0) pools.push({ label: 'Spell Pool', val: spellPool });
+      if (astralPool > 0) pools.push({ label: 'Astral Pool', val: astralPool });
+      if (controlPool > 0) pools.push({ label: 'Control Pool', val: controlPool });
+
+      const notes = [];
+      if (encumbrance > 0) {
+        notes.push(`Armor Encumbrance: -${encumbrance} Combat Pool (Armor ${maxArmor} > QCK ${qck})`);
+      }
+      if (vcr > 0) {
+        notes.push(`On-Foot Init: ${reaction}+${initDice}D6 • Jumped-In VCR-${vcr}: ${riggedReaction}+${riggedInitiativeDice}D6`);
+      }
+      if (entity.astralState === 'perceiving') {
+        notes.push('Astral Perception Active: Dual-Natured (+2 TN on physical-plane tests)');
+      }
+
+      return {
+        badge: isProjecting ? 'ASTRAL' : entity.astralState === 'perceiving' ? 'DUAL' : 'PHYS',
+        reaction,
+        initDice,
+        riggedReaction,
+        riggedInitiativeDice,
+        pools,
+        notes
+      };
+    }
+
+    // =========================================================================
+    // ARCHETYPE PRESETS (1-CLICK TEMPLATE STARTERS)
+    // =========================================================================
+    function buildPresetEntities(presetKey) {
+      if (presetKey === 'street_samurai') {
+        const e = createDefaultEntity(ENTITY_TYPES.PC);
+        e.id = genId('pc_sam');
+        e.name = 'Street Samurai';
+        e.metatype = 'Human';
+        e.inInitiative = true;
+        e.attributes = { body: 6, quickness: 7, strength: 6, charisma: 3, intelligence: 4, willpower: 4, essence: 1.4, magic: 0, reactionMod: 0 };
+        e.armor = { ballistic: 6, impact: 4 };
+        e.vision = 'thermographic';
+        e.smartlinkActive = true;
+        e.enhancements = [
+          { id: genId('enh'), name: 'Wired Reflexes 2', source: 'cyberware', reactionMod: 4, initDiceMod: 2, active: true }
+        ];
+        e.weapons = [
+          { id: genId('wpn'), name: 'Ares Predator II', damageCode: '9M', damageType: 'physical', firingMode: 'sa', recoilComp: 0, ammoType: 'regular', ammoMax: 15, ammoCurrent: 15, reloadMethod: 'clip' },
+          { id: genId('wpn'), name: 'HK227-S SMG', damageCode: '7M', damageType: 'physical', firingMode: 'bf', recoilComp: 2, ammoType: 'apds', ammoMax: 28, ammoCurrent: 28, reloadMethod: 'clip' },
+          { id: genId('wpn'), name: 'Katana', damageCode: '9M', damageType: 'physical', firingMode: 'melee', recoilComp: 0, ammoType: 'regular', ammoMax: 0, ammoCurrent: 0, reloadMethod: 'clip' }
+        ];
+        e.skills = 'Pistols 6, Submachine Guns 6, Edged Weapons 6, Athletics 5, Stealth 4';
+        e.powersOrSpells = 'Wired Reflexes 2, Smartlink-2, Thermographic Eyes, Dermal Plating 2, Armor Jacket (5/3)';
+        e.notes = 'Frontline street samurai with Wired Reflexes 2 and smartlinked firearms.';
+        return [e];
+      }
+
+      if (presetKey === 'combat_mage') {
+        const e = createDefaultEntity(ENTITY_TYPES.PC);
+        e.id = genId('pc_mage');
+        e.name = 'Combat Mage';
+        e.metatype = 'Elf';
+        e.inInitiative = true;
+        e.attributes = { body: 4, quickness: 5, strength: 3, charisma: 6, intelligence: 6, willpower: 6, essence: 6, magic: 6, reactionMod: 0 };
+        e.armor = { ballistic: 5, impact: 3 };
+        e.vision = 'low_light';
+        e.enhancements = [
+          { id: genId('enh'), name: 'Increased Reflexes +2D6 (Sustained)', source: 'magic', reactionMod: 0, initDiceMod: 2, active: true }
+        ];
+        e.weapons = [
+          { id: genId('wpn'), name: 'Ares Predator II', damageCode: '9M', damageType: 'physical', firingMode: 'sa', recoilComp: 0, ammoType: 'regular', ammoMax: 15, ammoCurrent: 15, reloadMethod: 'clip' }
+        ];
+        e.skills = 'Sorcery 6, Conjuring 6, Astral Combat 5, Aura Reading 5, Pistols 4';
+        e.powersOrSpells = 'Manabolt 6, Powerball 6, Stunball 6, Armor 6, Heal 6, Power Focus (Force 2)';
+        e.notes = 'Hermetic combat mage with Power Focus and sustained reflex spell.';
+        return [e];
+      }
+
+      if (presetKey === 'rigger') {
+        const e = createDefaultEntity(ENTITY_TYPES.PC);
+        e.id = genId('pc_rigger');
+        e.name = 'Rigger';
+        e.metatype = 'Human';
+        e.inInitiative = false;
+        e.attributes = { body: 4, quickness: 5, strength: 4, charisma: 3, intelligence: 6, willpower: 5, essence: 2.8, magic: 0, reactionMod: 0 };
+        e.armor = { ballistic: 5, impact: 3 };
+        e.rigging = { vcrRating: 2 };
+        e.smartlinkActive = true;
+        e.weapons = [
+          { id: genId('wpn'), name: 'Ares Predator II', damageCode: '9M', damageType: 'physical', firingMode: 'sa', recoilComp: 0, ammoType: 'regular', ammoMax: 15, ammoCurrent: 15, reloadMethod: 'clip' }
+        ];
+        e.skills = 'Gunnery 6, Remote Control Operations 6, Car 5, Rotor Craft 5, Electronics 5';
+        e.powersOrSpells = 'Vehicle Control Rig 2 (VCR-2), Remote Control Deck (Rating 6), Datajack';
+        e.notes = 'Link drones/vehicles to this Rigger via linkedHostId to inherit VCR-2 Reaction, Init Dice & Control Pool.';
+        return [e];
+      }
+
+      if (presetKey === 'decker_bundle') {
+        const hostId = genId('pc_decker');
+        const meat = createDefaultEntity(ENTITY_TYPES.PC);
+        meat.id = hostId;
+        meat.name = 'Decker';
+        meat.metatype = 'Elf';
+        meat.inInitiative = false;
+        meat.attributes = { body: 3, quickness: 5, strength: 3, charisma: 4, intelligence: 6, willpower: 6, essence: 4.5, magic: 0, reactionMod: 0 };
+        meat.armor = { ballistic: 5, impact: 3 };
+        meat.vision = 'low_light';
+        meat.weapons = [
+          { id: genId('wpn'), name: 'Ceska Black Scorpion', damageCode: '6L', damageType: 'physical', firingMode: 'bf', recoilComp: 1, ammoType: 'regular', ammoMax: 35, ammoCurrent: 35, reloadMethod: 'clip' }
+        ];
+        meat.skills = 'Computer 6, Computer (Decking) 8, Electronics 5, Pistols 4, Stealth 4';
+        meat.powersOrSpells = 'Datajack, Cyberdeck (MPCP 7), Math SPU 2';
+        meat.notes = 'Physical meat-body of the Decker; receives Gray/Black IC biofeedback from linked Matrix Persona.';
+
+        const persona = createDefaultEntity(ENTITY_TYPES.MATRIX);
+        persona.id = genId('mat_persona');
+        persona.name = 'Decker [Matrix Persona]';
+        persona.linkedHostId = hostId;
+        persona.inInitiative = true;
+        persona.attributes = { intelligence: 6, willpower: 6 };
+        persona.deck = {
+          mpcp: 7, bod: 7, evasion: 7, masking: 7, sensor: 6, hardening: 3,
+          activeMem: 350, storageMem: 700, ioSpeed: 350, responseIncrease: 2, detectionFactor: 7
+        };
+        persona.programs = [
+          { id: genId('prg'), name: 'Browse', category: 'operational', rating: 6, damageCode: '', active: true },
+          { id: genId('prg'), name: 'Deception', category: 'operational', rating: 6, damageCode: '', active: true },
+          { id: genId('prg'), name: 'Sleaze', category: 'defense', rating: 7, damageCode: '', active: true },
+          { id: genId('prg'), name: 'Armor', category: 'defense', rating: 6, damageCode: '', active: true },
+          { id: genId('prg'), name: 'Shield', category: 'defense', rating: 6, damageCode: '', active: true },
+          { id: genId('prg'), name: 'Attack Utility', category: 'attack', rating: 7, damageCode: '7M', active: true }
+        ];
+        persona.notes = 'Linked Matrix Persona for Decker (routes biofeedback to physical host).';
+        return [meat, persona];
+      }
+
+      if (presetKey === 'doberman') {
+        const d = createDefaultEntity(ENTITY_TYPES.VEHICLE);
+        d.id = genId('veh_doberman');
+        d.name = 'GM-Nissan Doberman Drone';
+        d.inInitiative = true;
+        d.vehicleControlMode = 'jumped_in';
+        d.vehicle = { handling: 4, speed: 60, accel: 15, body: 3, armor: 4, sig: 3, autonav: 3, pilot: 3, sensor: 3 };
+        d.weapons = [
+          { id: genId('wpn'), name: 'Turret HK227 SMG', damageCode: '7M', damageType: 'physical', firingMode: 'bf', recoilComp: 2, ammoType: 'regular', ammoMax: 100, ammoCurrent: 100, reloadMethod: 'belt' }
+        ];
+        d.notes = 'Tracked medium security drone with turret-mounted SMG and Hardened Armor 4.';
+        return [d];
+      }
+
+      if (presetKey === 'corp_sec') {
+        const n = createDefaultEntity(ENTITY_TYPES.NPC);
+        n.id = genId('npc_corpsec');
+        n.name = 'Corp Sec Trooper';
+        n.metatype = 'Human';
+        n.inInitiative = true;
+        n.attributes = { body: 4, quickness: 5, strength: 4, charisma: 3, intelligence: 4, willpower: 4, essence: 5.5, magic: 0, reactionMod: 0 };
+        n.armor = { ballistic: 5, impact: 3 };
+        n.smartlinkActive = true;
+        n.weapons = [
+          { id: genId('wpn'), name: 'HK227 SMG', damageCode: '7M', damageType: 'physical', firingMode: 'bf', recoilComp: 1, ammoType: 'regular', ammoMax: 28, ammoCurrent: 28, reloadMethod: 'clip' },
+          { id: genId('wpn'), name: 'Colt Manhunter', damageCode: '9M', damageType: 'physical', firingMode: 'sa', recoilComp: 0, ammoType: 'regular', ammoMax: 16, ammoCurrent: 16, reloadMethod: 'clip' }
+        ];
+        n.skills = 'Submachine Guns 4, Pistols 4, Athletics 3, Intimidation 3';
+        n.powersOrSpells = 'Sec Armor Jacket (5/3), Smartlink, Commlink';
+        n.notes = 'Standard corporate security patrol trooper.';
+        return [n];
+      }
+
+      if (presetKey === 'spirit') {
+        const s = createDefaultEntity(ENTITY_TYPES.CRITTER);
+        s.id = genId('crit_spirit');
+        s.name = 'Fire Elemental (Force 5)';
+        s.metatype = 'Fire Elemental';
+        s.inInitiative = true;
+        s.astralState = 'perceiving';
+        s.attributes = { body: 5, quickness: 7, strength: 5, charisma: 5, intelligence: 5, willpower: 5, essence: 5, magic: 5, reactionMod: 0 };
+        s.armor = { ballistic: 0, impact: 0 };
+        s.weapons = [
+          { id: genId('wpn'), name: 'Engulf / Elemental Strike', damageCode: '5S', damageType: 'physical', firingMode: 'melee', recoilComp: 0, ammoType: 'regular', ammoMax: 0, ammoCurrent: 0, reloadMethod: 'clip' }
+        ];
+        s.skills = 'Unarmed Combat 5, Astral Combat 5';
+        s.powersOrSpells = 'Materialization, Astral Form, Immunity to Normal Weapons (10), Engulf, Flame Aura';
+        s.notes = 'Materialized Force 5 Fire Elemental (Dual-Natured, Immunity Rating 10).';
+        return [s];
+      }
+
+      // ic_construct
+      const ic = createDefaultEntity(ENTITY_TYPES.IC);
+      ic.id = genId('ic_black');
+      ic.name = 'Black Hammer IC (R6)';
+      ic.inInitiative = true;
+      ic.ic = { icClass: 'Black', icType: 'Black Hammer', rating: 6 };
+      ic.notes = 'Lethal Black IC inflicting Physical biofeedback (resisted by Willpower only, Hacking Pool blocked).';
+      return [ic];
+    }
+
+    // =========================================================================
+    // APPLICATION STATE & RENDERING
+    // =========================================================================
+    const state = {
+      entities: buildPresetEntities('street_samurai'),
+      activeId: '',
+      jsonViewMode: 'bundle' // 'bundle' | 'single'
+    };
+    state.activeId = state.entities[0].id;
+
+    function getActiveEntity() {
+      return state.entities.find((e) => e.id === state.activeId) || state.entities[0];
+    }
+
+    function showToast(msg, variant = 'info') {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.className = 'fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-md border text-xs font-semibold shadow-lg transition-all';
+      if (variant === 'error') {
+        el.style.backgroundColor = '#1f0d14';
+        el.style.borderColor = '#ff2a6d';
+        el.style.color = '#ff2a6d';
+      } else if (variant === 'success') {
+        el.style.backgroundColor = '#0c1f1a';
+        el.style.borderColor = '#10b981';
+        el.style.color = '#10b981';
+      } else {
+        el.style.backgroundColor = '#0c1c22';
+        el.style.borderColor = '#00f0ff';
+        el.style.color = '#00f0ff';
+      }
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function buildExportObject(entitiesList) {
+      return {
+        schema: 'sr3-tactical-v1',
+        exportedAt: new Date().toISOString(),
+        entities: entitiesList
+      };
+    }
+
+    function renderBundleSidebar() {
+      document.getElementById('bundle-count').textContent = state.entities.length;
+      document.getElementById('json-bundle-count').textContent = state.entities.length;
+      const listEl = document.getElementById('bundle-list');
+
+      listEl.innerHTML = state.entities
+        .map((ent) => {
+          const isSelected = ent.id === state.activeId;
+          const meta = TYPE_META[ent.type] || { label: ent.type.toUpperCase(), color: '#8b95a5' };
+          const host = ent.linkedHostId ? state.entities.find((h) => h.id === ent.linkedHostId) : null;
+          return `
+            <div
+              data-select-entity="${escapeHtml(ent.id)}"
+              class="p-2 rounded border cursor-pointer transition-all flex items-center justify-between gap-2 ${
+                isSelected
+                  ? 'bg-[#00f0ff]/10 border-[#00f0ff]'
+                  : 'bg-[#0f131b] border-[#252f42] hover:border-[#3b4a66]'
+              }"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="badge-type" style="color: ${meta.color}; border-color: ${meta.color}44;">${meta.label}</span>
+                  <span class="text-xs font-bold truncate">${escapeHtml(ent.name)}</span>
+                </div>
+                <div class="text-[10px] font-mono-sr3 text-[#8b95a5] truncate mt-0.5">
+                  ${escapeHtml(ent.id)}${host ? ` • Link: ${escapeHtml(host.name)}` : ''}
+                </div>
+              </div>
+              ${ent.inInitiative ? '<span class="badge-type text-[#00f0ff]" title="Starts in Initiative">INIT</span>' : ''}
+            </div>
+          `;
+        })
+        .join('');
+
+      listEl.querySelectorAll('[data-select-entity]').forEach((row) => {
+        row.addEventListener('click', () => {
+          state.activeId = row.dataset.selectEntity;
+          renderAll();
+        });
+      });
+    }
+
+    function renderWeaponsSection(entity) {
+      const list = Array.isArray(entity.weapons) ? entity.weapons : [];
+      return `
+        <div class="pt-3 border-t border-[#252f42]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#00f0ff]">Weapons &amp; Ammunition Loadout</span>
+            <span class="text-[10px] text-[#8b95a5]">${list.length} weapon(s)</span>
+          </div>
+
+          <div class="space-y-1.5 mb-2.5">
+            ${
+              list.length === 0
+                ? '<p class="text-[11px] text-[#8b95a5]">No weapons added yet.</p>'
+                : list
+                    .map(
+                      (w, idx) => `
+                  <div class="bg-[#0f131b] border border-[#252f42] rounded px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                      <span class="font-bold">${escapeHtml(w.name)}</span>
+                      <span class="badge-type text-[#f59e0b] ml-1">${escapeHtml(w.damageCode)}</span>
+                      <span class="badge-type ml-1">${escapeHtml(w.firingMode.toUpperCase())}</span>
+                      ${
+                        w.firingMode !== 'melee'
+                          ? `<span class="badge-type text-[#00f0ff] ml-1">${w.ammoCurrent}/${w.ammoMax} ${escapeHtml(w.ammoType)}</span>`
+                          : ''
+                      }
+                    </div>
+                    <button type="button" data-del-wpn="${idx}" class="sr3-btn sr3-btn-danger px-2 py-0.5 text-[11px]">✕</button>
+                  </div>
+                `
+                    )
+                    .join('')
+            }
+          </div>
+
+          <div class="bg-[#0f131b]/60 border border-dashed border-[#252f42] rounded p-2.5 space-y-2">
+            <div class="grid grid-cols-12 gap-2">
+              <div class="col-span-6">
+                <label class="sr3-label" for="add-wpn-name">Weapon Name</label>
+                <input type="text" id="add-wpn-name" class="sr3-input" placeholder="e.g. Ares Alpha" />
+              </div>
+              <div class="col-span-3">
+                <label class="sr3-label" for="add-wpn-dmg">Damage</label>
+                <input type="text" id="add-wpn-dmg" class="sr3-input font-mono-sr3" value="9M" />
+              </div>
+              <div class="col-span-3">
+                <label class="sr3-label" for="add-wpn-track">Track</label>
+                <select id="add-wpn-track" class="sr3-select">
+                  <option value="physical">Physical</option>
+                  <option value="stun">Stun</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-12 gap-2 items-end">
+              <div class="col-span-3">
+                <label class="sr3-label" for="add-wpn-mode">Mode</label>
+                <select id="add-wpn-mode" class="sr3-select">
+                  ${FIRING_MODES.map((m) => `<option value="${m.id}" ${m.id === 'sa' ? 'selected' : ''}>${m.label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="col-span-3">
+                <label class="sr3-label" for="add-wpn-ammo">Ammo</label>
+                <select id="add-wpn-ammo" class="sr3-select">
+                  ${AMMO_TYPES.map((a) => `<option value="${a.id}">${a.label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="col-span-2">
+                <label class="sr3-label" for="add-wpn-max">Clip</label>
+                <input type="number" id="add-wpn-max" min="0" max="2000" class="sr3-input font-mono-sr3" value="15" />
+              </div>
+              <div class="col-span-2">
+                <label class="sr3-label" for="add-wpn-rc">RC</label>
+                <input type="number" id="add-wpn-rc" min="0" max="20" class="sr3-input font-mono-sr3" value="0" />
+              </div>
+              <div class="col-span-2">
+                <button type="button" id="btn-add-wpn" class="sr3-btn sr3-btn-primary w-full">+ Add</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-12 gap-2">
+              <div class="col-span-6">
+                <label class="sr3-label" for="add-wpn-reload">Reload Method</label>
+                <select id="add-wpn-reload" class="sr3-select">
+                  ${RELOAD_METHODS.map((r) => `<option value="${r.id}">${r.label}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEnhancementsSection(entity) {
+      const list = Array.isArray(entity.enhancements) ? entity.enhancements : [];
+      return `
+        <div class="pt-3 border-t border-[#252f42]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#00f0ff]">Reflex &amp; Initiative Enhancements</span>
+            <span class="text-[10px] text-[#8b95a5]">${list.length} item(s)</span>
+          </div>
+
+          <div class="space-y-1.5 mb-2.5">
+            ${
+              list.length === 0
+                ? '<p class="text-[11px] text-[#8b95a5]">No reflex enhancements added.</p>'
+                : list
+                    .map(
+                      (enh, idx) => `
+                  <div class="bg-[#0f131b] border border-[#252f42] rounded px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs ${enh.active === false ? 'opacity-50' : ''}">
+                    <label class="flex items-center gap-2 cursor-pointer min-w-0">
+                      <input type="checkbox" data-toggle-enh="${idx}" ${enh.active !== false ? 'checked' : ''} class="accent-[#00f0ff]" />
+                      <span class="font-bold truncate">${escapeHtml(enh.name)}</span>
+                      <span class="badge-type">${escapeHtml(enh.source)}</span>
+                      <span class="font-mono-sr3 text-[11px] text-[#00f0ff]">
+                        ${enh.reactionMod ? `${enh.reactionMod >= 0 ? '+' : ''}${enh.reactionMod} Rea` : ''}
+                        ${enh.initDiceMod ? `${enh.initDiceMod >= 0 ? '+' : ''}${enh.initDiceMod}D6` : ''}
+                      </span>
+                    </label>
+                    <button type="button" data-del-enh="${idx}" class="sr3-btn sr3-btn-danger px-2 py-0.5 text-[11px]">✕</button>
+                  </div>
+                `
+                    )
+                    .join('')
+            }
+          </div>
+
+          <div class="bg-[#0f131b]/60 border border-dashed border-[#252f42] rounded p-2.5 grid grid-cols-12 gap-2 items-end">
+            <div class="col-span-4">
+              <label class="sr3-label" for="add-enh-name">Enhancement</label>
+              <input type="text" id="add-enh-name" class="sr3-input" placeholder="Wired Reflexes 2" />
+            </div>
+            <div class="col-span-3">
+              <label class="sr3-label" for="add-enh-src">Source</label>
+              <select id="add-enh-src" class="sr3-select">
+                ${ENHANCEMENT_SOURCES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="sr3-label" for="add-enh-rea">+Rea</label>
+              <input type="number" id="add-enh-rea" min="-10" max="20" class="sr3-input font-mono-sr3" value="2" />
+            </div>
+            <div class="col-span-1">
+              <label class="sr3-label" for="add-enh-dice">+D6</label>
+              <input type="number" id="add-enh-dice" min="-5" max="5" class="sr3-input font-mono-sr3" value="1" />
+            </div>
+            <div class="col-span-2">
+              <button type="button" id="btn-add-enh" class="sr3-btn sr3-btn-primary w-full">+ Add</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProgramsSection(entity) {
+      const list = Array.isArray(entity.programs) ? entity.programs : [];
+      return `
+        <div class="pt-3 border-t border-[#252f42]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#38bdf8]">Programs &amp; Utilities Loadout</span>
+            <span class="text-[10px] text-[#8b95a5]">${list.length} program(s)</span>
+          </div>
+
+          <div class="space-y-1.5 mb-2.5">
+            ${
+              list.length === 0
+                ? '<p class="text-[11px] text-[#8b95a5]">No programs added yet.</p>'
+                : list
+                    .map(
+                      (p, idx) => `
+                  <div class="bg-[#0f131b] border border-[#252f42] rounded px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs ${p.active === false ? 'opacity-50' : ''}">
+                    <label class="flex items-center gap-2 cursor-pointer min-w-0">
+                      <input type="checkbox" data-toggle-prog="${idx}" ${p.active !== false ? 'checked' : ''} class="accent-[#00f0ff]" />
+                      <span class="font-bold truncate">${escapeHtml(p.name)}</span>
+                      <span class="badge-type text-[#38bdf8]">R${p.rating}</span>
+                      <span class="badge-type">${escapeHtml(p.category)}</span>
+                      ${p.damageCode ? `<span class="badge-type text-[#f59e0b]">${escapeHtml(p.damageCode)}</span>` : ''}
+                    </label>
+                    <button type="button" data-del-prog="${idx}" class="sr3-btn sr3-btn-danger px-2 py-0.5 text-[11px]">✕</button>
+                  </div>
+                `
+                    )
+                    .join('')
+            }
+          </div>
+
+          <div class="bg-[#0f131b]/60 border border-dashed border-[#252f42] rounded p-2.5 grid grid-cols-12 gap-2 items-end">
+            <div class="col-span-4">
+              <label class="sr3-label" for="add-prog-name">Program Name</label>
+              <input type="text" id="add-prog-name" class="sr3-input" placeholder="Sleaze / Black Hammer" />
+            </div>
+            <div class="col-span-3">
+              <label class="sr3-label" for="add-prog-cat">Category</label>
+              <select id="add-prog-cat" class="sr3-select">
+                ${PROGRAM_CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-span-1">
+              <label class="sr3-label" for="add-prog-rtg">Rtg</label>
+              <input type="number" id="add-prog-rtg" min="1" max="15" class="sr3-input font-mono-sr3" value="6" />
+            </div>
+            <div class="col-span-2">
+              <label class="sr3-label" for="add-prog-dmg">Dmg (Atk)</label>
+              <input type="text" id="add-prog-dmg" class="sr3-input font-mono-sr3" value="6M" />
+            </div>
+            <div class="col-span-2">
+              <button type="button" id="btn-add-prog" class="sr3-btn sr3-btn-primary w-full">+ Add</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEditor() {
+      const entity = getActiveEntity();
+      document.getElementById('editor-heading').textContent = entity.name || 'Unnamed Entity';
+      document.getElementById('f-name').value = entity.name || '';
+      document.getElementById('f-type').value = entity.type;
+      document.getElementById('f-id').value = entity.id || '';
+      document.getElementById('f-visible').checked = Boolean(entity.isVisible);
+      document.getElementById('f-init').checked = Boolean(entity.inInitiative);
+      document.getElementById('f-notes').value = entity.notes || '';
+
+      // Linked Physical Host dropdown
+      const hostWrapper = document.getElementById('linked-host-wrapper');
+      const hostSelect = document.getElementById('f-linked-host');
+      const supportsHost =
+        entity.type === ENTITY_TYPES.VEHICLE ||
+        entity.type === ENTITY_TYPES.MATRIX ||
+        entity.type === ENTITY_TYPES.CRITTER ||
+        entity.astralState === 'projecting';
+
+      if (supportsHost) {
+        hostWrapper.classList.remove('opacity-40');
+        hostSelect.disabled = false;
+        const physicalHosts = state.entities.filter(
+          (e) => e.id !== entity.id && (e.type === ENTITY_TYPES.PC || e.type === ENTITY_TYPES.NPC)
+        );
+        hostSelect.innerHTML =
+          '<option value="">-- None (Standalone Entity) --</option>' +
+          physicalHosts
+            .map(
+              (h) =>
+                `<option value="${escapeHtml(h.id)}" ${entity.linkedHostId === h.id ? 'selected' : ''}>${escapeHtml(h.name)} (${h.type.toUpperCase()}${h.rigging?.vcrRating ? ` • VCR-${h.rigging.vcrRating}` : ''})</option>`
+            )
+            .join('');
+      } else {
+        hostWrapper.classList.add('opacity-40');
+        hostSelect.disabled = true;
+        hostSelect.innerHTML = '<option value="">-- Physical Host Entity --</option>';
+      }
+
+      const mount = document.getElementById('dynamic-type-fields');
+
+      if (entity.type === ENTITY_TYPES.VEHICLE) {
+        const v = entity.vehicle || {};
+        mount.innerHTML = `
+          <div>
+            <label class="sr3-label" for="f-veh-ctrl-mode">Rigger Control State (Jumped In vs. Autopilot)</label>
+            <select id="f-veh-ctrl-mode" class="sr3-select">
+              <option value="jumped_in" ${(entity.vehicleControlMode || 'jumped_in') === 'jumped_in' ? 'selected' : ''}>Jumped In (Rigger VCR Reaction, Handling -VCR &amp; Control Pool)</option>
+              <option value="autopilot" ${entity.vehicleControlMode === 'autopilot' ? 'selected' : ''}>Autopilot / Standalone (Pilot/Autonav, Base Handling)</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div><label class="sr3-label">Handling</label><input type="number" data-veh="handling" class="sr3-input font-mono-sr3" value="${v.handling ?? 4}" /></div>
+            <div><label class="sr3-label">Speed</label><input type="number" data-veh="speed" class="sr3-input font-mono-sr3" value="${v.speed ?? 100}" /></div>
+            <div><label class="sr3-label">Accel</label><input type="number" data-veh="accel" class="sr3-input font-mono-sr3" value="${v.accel ?? 10}" /></div>
+            <div><label class="sr3-label">Body</label><input type="number" data-veh="body" class="sr3-input font-mono-sr3" value="${v.body ?? 3}" /></div>
+            <div><label class="sr3-label">Armor (Hardened)</label><input type="number" data-veh="armor" class="sr3-input font-mono-sr3" value="${v.armor ?? 0}" /></div>
+            <div><label class="sr3-label">Signature</label><input type="number" data-veh="sig" class="sr3-input font-mono-sr3" value="${v.sig ?? 2}" /></div>
+            <div><label class="sr3-label">Autonav</label><input type="number" data-veh="autonav" class="sr3-input font-mono-sr3" value="${v.autonav ?? 2}" /></div>
+            <div><label class="sr3-label">Pilot</label><input type="number" data-veh="pilot" class="sr3-input font-mono-sr3" value="${v.pilot ?? 0}" /></div>
+            <div><label class="sr3-label">Sensor</label><input type="number" data-veh="sensor" class="sr3-input font-mono-sr3" value="${v.sensor ?? 2}" /></div>
+          </div>
+          ${renderWeaponsSection(entity)}
+        `;
+      } else if (entity.type === ENTITY_TYPES.MATRIX) {
+        const a = entity.attributes || {};
+        const d = entity.deck || {};
+        mount.innerHTML = `
+          <div class="grid grid-cols-4 gap-2.5">
+            <div><label class="sr3-label">Intelligence</label><input type="number" data-attr="intelligence" class="sr3-input font-mono-sr3" value="${a.intelligence ?? 5}" /></div>
+            <div><label class="sr3-label">Willpower</label><input type="number" data-attr="willpower" class="sr3-input font-mono-sr3" value="${a.willpower ?? 5}" /></div>
+            <div><label class="sr3-label">MPCP</label><input type="number" data-deck="mpcp" class="sr3-input font-mono-sr3" value="${d.mpcp ?? 6}" /></div>
+            <div><label class="sr3-label">Hardening</label><input type="number" data-deck="hardening" class="sr3-input font-mono-sr3" value="${d.hardening ?? 2}" /></div>
+            <div><label class="sr3-label">Bod</label><input type="number" data-deck="bod" class="sr3-input font-mono-sr3" value="${d.bod ?? 6}" /></div>
+            <div><label class="sr3-label">Evasion</label><input type="number" data-deck="evasion" class="sr3-input font-mono-sr3" value="${d.evasion ?? 6}" /></div>
+            <div><label class="sr3-label">Masking</label><input type="number" data-deck="masking" class="sr3-input font-mono-sr3" value="${d.masking ?? 6}" /></div>
+            <div><label class="sr3-label">Sensor</label><input type="number" data-deck="sensor" class="sr3-input font-mono-sr3" value="${d.sensor ?? 6}" /></div>
+            <div><label class="sr3-label">Active Mem</label><input type="number" data-deck="activeMem" class="sr3-input font-mono-sr3" value="${d.activeMem ?? 200}" /></div>
+            <div><label class="sr3-label">Storage Mem</label><input type="number" data-deck="storageMem" class="sr3-input font-mono-sr3" value="${d.storageMem ?? 500}" /></div>
+            <div><label class="sr3-label">I/O Speed</label><input type="number" data-deck="ioSpeed" class="sr3-input font-mono-sr3" value="${d.ioSpeed ?? 200}" /></div>
+            <div><label class="sr3-label">Resp Incr (0-3)</label><input type="number" min="0" max="3" data-deck="responseIncrease" class="sr3-input font-mono-sr3" value="${d.responseIncrease ?? 1}" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div><label class="sr3-label">Detection Factor (DF)</label><input type="number" data-deck="detectionFactor" class="sr3-input font-mono-sr3" value="${d.detectionFactor ?? 6}" /></div>
+          </div>
+          ${renderProgramsSection(entity)}
+        `;
+      } else if (entity.type === ENTITY_TYPES.IC) {
+        const ic = entity.ic || {};
+        mount.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="sr3-label">IC Class</label>
+              <select data-ic="icClass" class="sr3-select">
+                ${IC_CLASSES.map((c) => `<option value="${c.id}" ${ic.icClass === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="sr3-label">IC Type</label>
+              <input type="text" data-ic="icType" class="sr3-input" value="${escapeHtml(ic.icType || 'Probe')}" />
+            </div>
+            <div>
+              <label class="sr3-label">Rating (1–20)</label>
+              <input type="number" min="1" max="20" data-ic="rating" class="sr3-input font-mono-sr3" value="${ic.rating ?? 4}" />
+            </div>
+          </div>
+        `;
+      } else {
+        // PC / NPC / Critter
+        const a = entity.attributes || {};
+        const ar = entity.armor || {};
+        const rig = entity.rigging || {};
+        mount.innerHTML = `
+          <div class="grid grid-cols-3 gap-2.5">
+            <div><label class="sr3-label">Metatype / Form</label><input type="text" id="f-metatype" class="sr3-input" value="${escapeHtml(entity.metatype || '')}" /></div>
+            <div><label class="sr3-label">Ballistic Armor</label><input type="number" min="0" max="30" data-armor="ballistic" class="sr3-input font-mono-sr3" value="${ar.ballistic ?? 0}" /></div>
+            <div><label class="sr3-label">Impact Armor</label><input type="number" min="0" max="30" data-armor="impact" class="sr3-input font-mono-sr3" value="${ar.impact ?? 0}" /></div>
+          </div>
+
+          <div class="grid grid-cols-4 gap-2.5">
+            <div><label class="sr3-label">Body</label><input type="number" min="1" max="30" data-attr="body" class="sr3-input font-mono-sr3" value="${a.body ?? 4}" /></div>
+            <div><label class="sr3-label">Quickness</label><input type="number" min="1" max="30" data-attr="quickness" class="sr3-input font-mono-sr3" value="${a.quickness ?? 4}" /></div>
+            <div><label class="sr3-label">Strength</label><input type="number" min="1" max="30" data-attr="strength" class="sr3-input font-mono-sr3" value="${a.strength ?? 4}" /></div>
+            <div><label class="sr3-label">Charisma</label><input type="number" min="1" max="30" data-attr="charisma" class="sr3-input font-mono-sr3" value="${a.charisma ?? 3}" /></div>
+            <div><label class="sr3-label">Intelligence</label><input type="number" min="1" max="30" data-attr="intelligence" class="sr3-input font-mono-sr3" value="${a.intelligence ?? 4}" /></div>
+            <div><label class="sr3-label">Willpower</label><input type="number" min="1" max="30" data-attr="willpower" class="sr3-input font-mono-sr3" value="${a.willpower ?? 4}" /></div>
+            <div><label class="sr3-label">Essence</label><input type="number" step="0.01" min="0" max="12" data-attr="essence" class="sr3-input font-mono-sr3" value="${a.essence ?? 6}" /></div>
+            <div><label class="sr3-label">Magic</label><input type="number" min="0" max="20" data-attr="magic" class="sr3-input font-mono-sr3" value="${a.magic ?? 0}" /></div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div><label class="sr3-label">Base Init Dice</label><input type="number" min="1" max="5" id="f-init-dice" class="sr3-input font-mono-sr3" value="${entity.initiativeDice ?? 1}" /></div>
+            <div><label class="sr3-label">VCR Rating (0–3)</label><input type="number" min="0" max="3" id="f-vcr-rating" class="sr3-input font-mono-sr3" value="${rig.vcrRating ?? 0}" /></div>
+            <div>
+              <label class="sr3-label">Planar / Astral State</label>
+              <select id="f-astral-state" class="sr3-select">
+                <option value="physical" ${(entity.astralState || 'physical') === 'physical' ? 'selected' : ''}>Physical Only</option>
+                <option value="perceiving" ${entity.astralState === 'perceiving' ? 'selected' : ''}>Dual-Active / Materialized</option>
+                <option value="projecting" ${entity.astralState === 'projecting' ? 'selected' : ''}>Astral Only / Unmaterialized</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5 items-center">
+            <div>
+              <label class="sr3-label">Vision Mode</label>
+              <select id="f-vision" class="sr3-select">
+                <option value="normal" ${(entity.vision || 'normal') === 'normal' ? 'selected' : ''}>Normal Vision</option>
+                <option value="low_light" ${entity.vision === 'low_light' ? 'selected' : ''}>Low-Light Vision</option>
+                <option value="thermographic" ${entity.vision === 'thermographic' ? 'selected' : ''}>Thermographic Vision</option>
+              </select>
+            </div>
+            <div>
+              <label class="sr3-label">Default Movement</label>
+              <select id="f-movement" class="sr3-select">
+                <option value="stationary" ${(entity.movement || 'stationary') === 'stationary' ? 'selected' : ''}>Stationary (+0)</option>
+                <option value="walking" ${entity.movement === 'walking' ? 'selected' : ''}>Walking (+1 Atk)</option>
+                <option value="running" ${entity.movement === 'running' ? 'selected' : ''}>Running (+4 Atk)</option>
+              </select>
+            </div>
+            <div class="pt-4">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" id="f-smartlink" ${entity.smartlinkActive ? 'checked' : ''} class="accent-[#00f0ff]" />
+                <span>Smartlink Active (-2 TN)</span>
+              </label>
+            </div>
+          </div>
+
+          ${renderWeaponsSection(entity)}
+          ${renderEnhancementsSection(entity)}
+
+          <div class="grid grid-cols-1 gap-2.5 pt-3 border-t border-[#252f42]">
+            <div><label class="sr3-label">Key Skills</label><input type="text" id="f-skills" class="sr3-input" placeholder="e.g. Pistols 6, Stealth 4, Negotiation 5" value="${escapeHtml(entity.skills || '')}" /></div>
+            <div><label class="sr3-label">Powers / Spells / Gear</label><input type="text" id="f-powers" class="sr3-input" placeholder="e.g. Smartlink-2, Armor Jacket (5/3), Manabolt 6" value="${escapeHtml(entity.powersOrSpells || '')}" /></div>
+          </div>
+        `;
+      }
+
+      bindDynamicFieldEvents();
+    }
+
+    function renderDerivedAndJson() {
+      const entity = getActiveEntity();
+      const preview = computeSR3Preview(entity, state.entities);
+
+      document.getElementById('derived-plane-badge').textContent = preview.badge;
+      const derivedEl = document.getElementById('derived-stats-panel');
+
+      const poolsHtml = preview.pools.length
+        ? `<div class="grid grid-cols-2 gap-1.5">
+            ${preview.pools
+              .map(
+                (p) => `
+              <div class="bg-[#0f131b] border border-[#252f42] rounded px-2.5 py-1.5 flex items-center justify-between">
+                <span class="text-[11px] text-[#8b95a5]">${escapeHtml(p.label)}</span>
+                <span class="font-mono-sr3 font-bold text-xs text-[#00f0ff]">${p.val} / ${p.val}</span>
+              </div>
+            `
+              )
+              .join('')}
+           </div>`
+        : '';
+
+      const notesHtml = preview.notes.length
+        ? `<ul class="space-y-1 text-[11px] text-[#8b95a5] font-mono-sr3 bg-[#0f131b]/70 border border-[#252f42] rounded p-2">
+            ${preview.notes.map((n) => `<li>• ${escapeHtml(n)}</li>`).join('')}
+           </ul>`
+        : '';
+
+      derivedEl.innerHTML = `
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-[#0f131b] border border-[#252f42] rounded p-2 text-center">
+            <div class="text-[10px] uppercase text-[#8b95a5]">Active Reaction</div>
+            <div class="font-mono-sr3 text-base font-extrabold text-[#e6e8ec]">${preview.reaction}</div>
+          </div>
+          <div class="bg-[#0f131b] border border-[#252f42] rounded p-2 text-center">
+            <div class="text-[10px] uppercase text-[#8b95a5]">Initiative Formula</div>
+            <div class="font-mono-sr3 text-base font-extrabold text-[#00f0ff]">${preview.reaction} + ${preview.initDice}D6</div>
+          </div>
+        </div>
+        ${poolsHtml}
+        ${notesHtml}
+      `;
+
+      const targetEntities = state.jsonViewMode === 'single' ? [entity] : state.entities;
+      const jsonStr = JSON.stringify(buildExportObject(targetEntities), null, 2);
+      document.getElementById('json-preview-output').textContent = jsonStr;
+    }
+
+    function renderAll() {
+      renderBundleSidebar();
+      renderEditor();
+      renderDerivedAndJson();
+    }
+
+    function bindDynamicFieldEvents() {
+      const entity = getActiveEntity();
+
+      document.getElementById('f-veh-ctrl-mode')?.addEventListener('change', (e) => {
+        entity.vehicleControlMode = e.target.value === 'autopilot' ? 'autopilot' : 'jumped_in';
+        renderDerivedAndJson();
+      });
+
+      document.querySelectorAll('[data-veh]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          entity.vehicle[inp.dataset.veh] = clampInt(inp.value, 0, 2000, 0);
+          renderDerivedAndJson();
+        });
+      });
+
+      document.querySelectorAll('[data-attr]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const key = inp.dataset.attr;
+          entity.attributes[key] = key === 'essence' ? clampFloat(inp.value, 0, 12, 6) : clampInt(inp.value, -10, 30, 1);
+          renderDerivedAndJson();
+        });
+      });
+
+      document.querySelectorAll('[data-armor]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          entity.armor[inp.dataset.armor] = clampInt(inp.value, 0, 30, 0);
+          renderDerivedAndJson();
+        });
+      });
+
+      document.querySelectorAll('[data-deck]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          entity.deck[inp.dataset.deck] = clampInt(inp.value, 0, 10000, 0);
+          renderDerivedAndJson();
+        });
+      });
+
+      document.querySelectorAll('[data-ic]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const key = inp.dataset.ic;
+          entity.ic[key] = key === 'rating' ? clampInt(inp.value, 1, 20, 4) : inp.value;
+          renderDerivedAndJson();
+        });
+      });
+
+      document.getElementById('f-metatype')?.addEventListener('input', (e) => {
+        entity.metatype = e.target.value.slice(0, 40);
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-init-dice')?.addEventListener('input', (e) => {
+        entity.initiativeDice = clampInt(e.target.value, 1, 5, 1);
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-vcr-rating')?.addEventListener('input', (e) => {
+        entity.rigging = { vcrRating: clampInt(e.target.value, 0, 3, 0) };
+        renderBundleSidebar();
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-astral-state')?.addEventListener('change', (e) => {
+        entity.astralState = e.target.value;
+        renderEditor();
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-vision')?.addEventListener('change', (e) => {
+        entity.vision = e.target.value;
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-movement')?.addEventListener('change', (e) => {
+        entity.movement = e.target.value;
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-smartlink')?.addEventListener('change', (e) => {
+        entity.smartlinkActive = e.target.checked;
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-skills')?.addEventListener('input', (e) => {
+        entity.skills = e.target.value.slice(0, 600);
+        renderDerivedAndJson();
+      });
+      document.getElementById('f-powers')?.addEventListener('input', (e) => {
+        entity.powersOrSpells = e.target.value.slice(0, 800);
+        renderDerivedAndJson();
+      });
+
+      // Weapons add/remove
+      document.getElementById('btn-add-wpn')?.addEventListener('click', () => {
+        const mode = document.getElementById('add-wpn-mode').value;
+        const maxAmmo = mode === 'melee' ? 0 : clampInt(document.getElementById('add-wpn-max').value, 0, 2000, 15);
+        entity.weapons.push({
+          id: genId('wpn'),
+          name: document.getElementById('add-wpn-name').value.trim() || 'Weapon',
+          damageCode: sanitizeDamageCode(document.getElementById('add-wpn-dmg').value, '9M'),
+          damageType: document.getElementById('add-wpn-track').value === 'stun' ? 'stun' : 'physical',
+          firingMode: mode,
+          recoilComp: clampInt(document.getElementById('add-wpn-rc').value, 0, 20, 0),
+          ammoType: document.getElementById('add-wpn-ammo').value,
+          ammoMax: maxAmmo,
+          ammoCurrent: maxAmmo,
+          reloadMethod: document.getElementById('add-wpn-reload').value
+        });
+        renderEditor();
+        renderDerivedAndJson();
+      });
+
+      document.querySelectorAll('[data-del-wpn]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          entity.weapons.splice(Number(btn.dataset.delWpn), 1);
+          renderEditor();
+          renderDerivedAndJson();
+        });
+      });
+
+      // Enhancements add/toggle/remove
+      document.getElementById('btn-add-enh')?.addEventListener('click', () => {
+        entity.enhancements.push({
+          id: genId('enh'),
+          name: document.getElementById('add-enh-name').value.trim() || 'Reflex Enhancement',
+          source: document.getElementById('add-enh-src').value,
+          reactionMod: clampInt(document.getElementById('add-enh-rea').value, -10, 20, 0),
+          initDiceMod: clampInt(document.getElementById('add-enh-dice').value, -5, 5, 0),
+          active: true
+        });
+        renderEditor();
+        renderDerivedAndJson();
+      });
+
+      document.querySelectorAll('[data-toggle-enh]').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const idx = Number(chk.dataset.toggleEnh);
+          if (entity.enhancements[idx]) entity.enhancements[idx].active = chk.checked;
+          renderEditor();
+          renderDerivedAndJson();
+        });
+      });
+
+      document.querySelectorAll('[data-del-enh]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          entity.enhancements.splice(Number(btn.dataset.delEnh), 1);
+          renderEditor();
+          renderDerivedAndJson();
+        });
+      });
+
+      // Programs add/toggle/remove
+      document.getElementById('btn-add-prog')?.addEventListener('click', () => {
+        const cat = document.getElementById('add-prog-cat').value;
+        entity.programs.push({
+          id: genId('prg'),
+          name: document.getElementById('add-prog-name').value.trim() || 'Program',
+          category: cat,
+          rating: clampInt(document.getElementById('add-prog-rtg').value, 1, 15, 6),
+          damageCode: cat === 'attack' ? sanitizeDamageCode(document.getElementById('add-prog-dmg').value, '6M') : '',
+          active: true
+        });
+        renderEditor();
+        renderDerivedAndJson();
+      });
+
+      document.querySelectorAll('[data-toggle-prog]').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const idx = Number(chk.dataset.toggleProg);
+          if (entity.programs[idx]) entity.programs[idx].active = chk.checked;
+          renderEditor();
+          renderDerivedAndJson();
+        });
+      });
+
+      document.querySelectorAll('[data-del-prog]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          entity.programs.splice(Number(btn.dataset.delProg), 1);
+          renderEditor();
+          renderDerivedAndJson();
+        });
+      });
+    }
+
+    // =========================================================================
+    // TOP-LEVEL CONTROLS & EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('f-name').addEventListener('input', (e) => {
+      const entity = getActiveEntity();
+      entity.name = e.target.value.slice(0, 60);
+      document.getElementById('editor-heading').textContent = entity.name || 'Unnamed Entity';
+      renderBundleSidebar();
+      renderDerivedAndJson();
+    });
+
+    document.getElementById('f-type').addEventListener('change', (e) => {
+      const old = getActiveEntity();
+      const replacement = createDefaultEntity(e.target.value);
+      replacement.id = old.id;
+      replacement.name = old.name;
+      replacement.isVisible = old.isVisible;
+      replacement.inInitiative = old.inInitiative;
+      replacement.notes = old.notes;
+      const idx = state.entities.findIndex((item) => item.id === old.id);
+      if (idx >= 0) state.entities[idx] = replacement;
+      renderAll();
+    });
+
+    document.getElementById('f-id').addEventListener('change', (e) => {
+      const entity = getActiveEntity();
+      const oldId = entity.id;
+      const cleanId = e.target.value.trim().replace(/[^a-zA-Z0-9_-]/g, '') || genId(entity.type);
+      entity.id = cleanId;
+      state.activeId = cleanId;
+      for (const other of state.entities) {
+        if (other.linkedHostId === oldId) other.linkedHostId = cleanId;
+      }
+      renderAll();
+    });
+
+    document.getElementById('btn-regen-id').addEventListener('click', () => {
+      const entity = getActiveEntity();
+      const oldId = entity.id;
+      const nextId = genId(entity.type);
+      entity.id = nextId;
+      state.activeId = nextId;
+      for (const other of state.entities) {
+        if (other.linkedHostId === oldId) other.linkedHostId = nextId;
+      }
+      renderAll();
+    });
+
+    document.getElementById('f-linked-host').addEventListener('change', (e) => {
+      const entity = getActiveEntity();
+      entity.linkedHostId = e.target.value;
+      renderBundleSidebar();
+      renderDerivedAndJson();
+    });
+
+    document.getElementById('f-visible').addEventListener('change', (e) => {
+      getActiveEntity().isVisible = e.target.checked;
+      renderDerivedAndJson();
+    });
+
+    document.getElementById('f-init').addEventListener('change', (e) => {
+      getActiveEntity().inInitiative = e.target.checked;
+      renderBundleSidebar();
+      renderDerivedAndJson();
+    });
+
+    document.getElementById('f-notes').addEventListener('input', (e) => {
+      getActiveEntity().notes = e.target.value.slice(0, 1000);
+      renderDerivedAndJson();
+    });
+
+    // Bundle Management Buttons
+    document.getElementById('btn-new-blank').addEventListener('click', () => {
+      const fresh = createDefaultEntity(ENTITY_TYPES.NPC);
+      state.entities.push(fresh);
+      state.activeId = fresh.id;
+      renderAll();
+      showToast('Added blank NPC entity to bundle.');
+    });
+
+    document.getElementById('btn-clear-bundle').addEventListener('click', () => {
+      const fresh = createDefaultEntity(ENTITY_TYPES.PC);
+      state.entities = [fresh];
+      state.activeId = fresh.id;
+      renderAll();
+      showToast('Bundle reset.');
+    });
+
+    document.getElementById('btn-duplicate-entity').addEventListener('click', () => {
+      const copy = JSON.parse(JSON.stringify(getActiveEntity()));
+      copy.id = genId(copy.type);
+      copy.name = `${copy.name} (Copy)`;
+      state.entities.push(copy);
+      state.activeId = copy.id;
+      renderAll();
+      showToast(`Duplicated "${copy.name}".`);
+    });
+
+    document.getElementById('btn-delete-entity').addEventListener('click', () => {
+      if (state.entities.length <= 1) {
+        showToast('Bundle must contain at least 1 entity.', 'error');
+        return;
+      }
+      const deletedId = state.activeId;
+      state.entities = state.entities
+        .filter((e) => e.id !== deletedId)
+        .map((e) => (e.linkedHostId === deletedId ? { ...e, linkedHostId: '' } : e));
+      state.activeId = state.entities[0].id;
+      renderAll();
+      showToast('Entity removed from bundle.');
+    });
+
+    // Quick-Load Presets
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const created = buildPresetEntities(btn.dataset.preset);
+        state.entities.push(...created);
+        state.activeId = created[created.length - 1].id;
+        renderAll();
+        showToast(`Loaded ${created.map((c) => c.name).join(' + ')} into bundle.`, 'success');
+      });
+    });
+
+    // JSON Preview Mode Tabs
+    const tabBundle = document.getElementById('tab-json-bundle');
+    const tabSingle = document.getElementById('tab-json-single');
+    tabBundle.addEventListener('click', () => {
+      state.jsonViewMode = 'bundle';
+      tabBundle.className = 'px-2.5 py-1 rounded text-[11px] font-bold bg-[#131822] text-[#00f0ff]';
+      tabSingle.className = 'px-2.5 py-1 rounded text-[11px] font-bold text-[#8b95a5] hover:text-[#e6e8ec]';
+      renderDerivedAndJson();
+    });
+    tabSingle.addEventListener('click', () => {
+      state.jsonViewMode = 'single';
+      tabSingle.className = 'px-2.5 py-1 rounded text-[11px] font-bold bg-[#131822] text-[#00f0ff]';
+      tabBundle.className = 'px-2.5 py-1 rounded text-[11px] font-bold text-[#8b95a5] hover:text-[#e6e8ec]';
+      renderDerivedAndJson();
+    });
+
+    // Clipboard & Download Helpers (iFrame-safe execCommand fallback)
+    function copyTextSafe(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('SR3 Tactical JSON copied to clipboard!', 'success');
+      } catch {
+        showToast('Failed to copy JSON.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function downloadJsonFile(entitiesList, filenamePrefix = 'sr3-encounter') {
+      const payload = JSON.stringify(buildExportObject(entitiesList), null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${a.download}`, 'success');
+    }
+
+    document.getElementById('btn-copy-bundle').addEventListener('click', () => {
+      copyTextSafe(JSON.stringify(buildExportObject(state.entities), null, 2));
+    });
+    document.getElementById('btn-download-bundle').addEventListener('click', () => {
+      downloadJsonFile(state.entities, 'sr3-tactical-bundle');
+    });
+    document.getElementById('btn-copy-active-json').addEventListener('click', () => {
+      const list = state.jsonViewMode === 'single' ? [getActiveEntity()] : state.entities;
+      copyTextSafe(JSON.stringify(buildExportObject(list), null, 2));
+    });
+    document.getElementById('btn-download-active-json').addEventListener('click', () => {
+      const list = state.jsonViewMode === 'single' ? [getActiveEntity()] : state.entities;
+      const slug =
+        state.jsonViewMode === 'single'
+          ? getActiveEntity().name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'sr3-entity'
+          : 'sr3-tactical-bundle';
+      downloadJsonFile(list, slug);
+    });
+
+    // Import Modal Logic
+    const importModal = document.getElementById('import-modal');
+    const importErr = document.getElementById('import-error');
+    const importTextarea = document.getElementById('import-textarea');
+
+    document.getElementById('btn-open-import').addEventListener('click', () => {
+      importErr.classList.add('hidden');
+      importModal.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-import').addEventListener('click', () => {
+      importModal.classList.add('hidden');
+    });
+    importModal.addEventListener('click', (e) => {
+      if (e.target === importModal) importModal.classList.add('hidden');
+    });
+
+    document.getElementById('import-file-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        importTextarea.value = String(reader.result || '');
+        importErr.classList.add('hidden');
+      };
+      reader.readAsText(file);
+    });
+
+    function normalizeIncomingEntity(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error('Each entity entry must be a JSON object.');
+      }
+      const validTypes = Object.values(ENTITY_TYPES);
+      const type = validTypes.includes(raw.type) ? raw.type : ENTITY_TYPES.NPC;
+      const base = createDefaultEntity(type);
+
+      const merged = {
+        ...base,
+        ...raw,
+        id: String(raw.id || base.id).replace(/[^a-zA-Z0-9_-]/g, '') || base.id,
+        name: String(raw.name || base.name).slice(0, 60),
+        type,
+        enhancements: Array.isArray(raw.enhancements) ? raw.enhancements : [],
+        weapons: Array.isArray(raw.weapons) ? raw.weapons : [],
+        programs: Array.isArray(raw.programs) ? raw.programs : [],
+        spirits: Array.isArray(raw.spirits) ? raw.spirits : [],
+        condition: { ...base.condition, ...(raw.condition || {}) }
+      };
+
+      if (base.attributes) merged.attributes = { ...base.attributes, ...(raw.attributes || {}) };
+      if (base.armor) merged.armor = { ...base.armor, ...(raw.armor || {}) };
+      if (base.rigging) merged.rigging = { ...base.rigging, ...(raw.rigging || {}) };
+      if (base.vehicle) merged.vehicle = { ...base.vehicle, ...(raw.vehicle || {}) };
+      if (base.deck) merged.deck = { ...base.deck, ...(raw.deck || {}) };
+      if (base.ic) merged.ic = { ...base.ic, ...(raw.ic || {}) };
+      return merged;
+    }
+
+    function processJsonImport(replaceMode) {
+      try {
+        const parsed = JSON.parse(importTextarea.value);
+        const rawList = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.entities)
+            ? parsed.entities
+            : [parsed];
+
+        if (!rawList.length) throw new Error('JSON contains no entities.');
+        const normalized = rawList.slice(0, 50).map(normalizeIncomingEntity);
+
+        if (replaceMode) {
+          state.entities = normalized;
+        } else {
+          for (const inc of normalized) {
+            const idx = state.entities.findIndex((e) => e.id === inc.id);
+            if (idx >= 0) state.entities[idx] = inc;
+            else state.entities.push(inc);
+          }
+        }
+        state.activeId = normalized[0].id;
+        importModal.classList.add('hidden');
+        renderAll();
+        showToast(`${replaceMode ? 'Replaced bundle with' : 'Merged'} ${normalized.length} entity(s).`, 'success');
+      } catch (err) {
+        importErr.textContent = `Invalid JSON: ${err.message}`;
+        importErr.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('btn-import-merge').addEventListener('click', () => processJsonImport(false));
+    document.getElementById('btn-import-replace').addEventListener('click', () => processJsonImport(true));
+
+    // Initial Render
+    renderAll();
+  </script>
+</body>
+</html>

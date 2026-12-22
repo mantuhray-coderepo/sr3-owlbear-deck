@@ -94,6 +94,78 @@ const GM_SECTIONS = [
       ['Crash / Ram Damage', 'Base Power = Speed / 10 (modified by Body differential)', 'Resisted with Vehicle Body + Armor'],
       ['Sensor-Enhanced Gunnery', 'Gunnery Skill + Control Pool vs Target Signature (minus Sensor)', 'Uses Vehicle Sensor Rating']
     ]
+  },
+  {
+    id: 'flow_turn_init',
+    title: 'Flowchart: Turn, Initiative & Action Economy',
+    rows: [
+      ['1. Turn Start', 'New Turn resets Pass to 1, clears recoil/actions, and refreshes dice pools', 'SR3 p. 103'],
+      ['2. Roll Initiative', 'Roll Reaction + Init Dice (no Rule of 6). Astral projection: INT + 20 + 1D6', 'SR3 pp. 103, 174'],
+      ['3. Act in Pass', 'Highest score acts first. Each Pass drops effective score by -10 (≤ 0 sits out)', 'SR3 p. 103'],
+      ['4. Spend Actions', 'Per Pass: 1 Complex Action OR up to 2 Simple Actions + Free Actions', 'SR3 p. 104'],
+      ['5. Wounds & Sustaining', 'Wounds (-1/+2/+3) and sustained spells (-2/spell) adjust Init & TNs dynamically', 'SR3 pp. 109, 182']
+    ]
+  },
+  {
+    id: 'flow_ranged',
+    title: 'Flowchart: Ranged Combat & Recoil',
+    rows: [
+      ['1. Firing Mode & Ammo', 'SS/SA (1 rd) • BF (3 rds: +3P, +1 Lvl) • FA (4–10 rds: +1P/rd, +1 Lvl/3 rds)', 'SR3 pp. 112–114'],
+      ['2. Attack TN & Roll', 'Range TN + wounds/sustain/move/recoil/cover/aim/smartlink/vision vs skill + Combat Pool', 'SR3 pp. 110–116'],
+      ['3. Dodge (Optional)', 'Defender spends Combat Pool vs TN 4 (+ wounds/sustain). Net hits = Attacker − Dodge', 'SR3 p. 122'],
+      ['4. Stage & Soak', '+1 Lvl per 2 net hits. Resist with Body + Combat Pool vs (Power − Ballistic Armor)', 'SR3 pp. 113, 123'],
+      ['5. Armor & Recoil', 'Armor ≥ Power converts Phys → Stun. Uncompensated recoil carries until phase/turn end', 'SR3 pp. 114, 123']
+    ]
+  },
+  {
+    id: 'flow_melee',
+    title: 'Flowchart: Melee Combat & Counter-Strike',
+    rows: [
+      ['1. Attack TN & Roll', 'Base TN 4 + wounds/sustain/vision/reach/called shot vs Melee Skill + Combat Pool', 'SR3 pp. 120–122'],
+      ['2. Opposed / Full Def', 'Opposed: Melee Skill + Pool vs TN 4 (or Attr +4 TN, 0 Pool). Full Def: Combat Pool vs TN 4', 'SR3 p. 122'],
+      ['3. Compare Successes', 'Attacker wins → stage attack. Defender wins opposed melee → Defender counter-strikes', 'SR3 p. 122'],
+      ['4. Stage & Soak', '+1 Lvl per 2 net hits. Resist with Body + Combat Pool vs (Power − Impact Armor)', 'SR3 pp. 113, 123']
+    ]
+  },
+  {
+    id: 'flow_explosives',
+    title: 'Flowchart: Explosives & Blast AoE',
+    rows: [
+      ['1. Throw / Launch Roll', 'Range TN + attacker mods vs Throwing/Heavy Wpn Skill + Combat Pool', 'SR3 pp. 119–120'],
+      ['2. Scatter Check', 'Roll scatter dice − throw successes = meters off target; clock die sets direction (0m = direct)', 'SR3 p. 120'],
+      ['3. Blast Falloff', 'Per target: Adjusted Power = Base Power − (Distance in meters × Falloff). < 2 misses', 'SR3 p. 120'],
+      ['4. Resist & Apply', 'Resist with Body vs (Adjusted Power − Armor). Stage down −1 Lvl per 2 soak successes', 'SR3 pp. 113, 120']
+    ]
+  },
+  {
+    id: 'flow_sorcery_astral',
+    title: 'Flowchart: Sorcery, Drain & Astral Combat',
+    rows: [
+      ['1. Spellcasting Roll', 'Mana: Target WIL • Physical: Target BOD (or fixed/obj TN) + sustain/BG/wounds vs Sorcery + Focus + Spell Pool', 'SR3 pp. 178–181'],
+      ['2. Spell Defense', 'Target may roll Spell Defense dice vs TN = Spell Force; subtract from casting successes', 'SR3 p. 180'],
+      ['3. Spell Damage & Drain', 'Stage spell dmg; Drain TN = floor(Force/2) + mod. Physical drain if Force > Magic; resist WIL + Spell Pool', 'SR3 pp. 181–182'],
+      ['4. Astral & Dual Targets', 'Astral/dual targets fight on astral plane (Base Dmg = CHA M, Resist = WIL). No grounding', 'SR3 pp. 174–178']
+    ]
+  },
+  {
+    id: 'flow_matrix',
+    title: 'Flowchart: Matrix Ops, IC & Biofeedback',
+    rows: [
+      ['1. System Operation', 'Computer Skill (capped by utility) + Hacking Pool vs Subsystem + Alert + wounds; Host vs DF', 'SR3 pp. 210, 213–214'],
+      ['2. Security Tally', 'Stealth ops add net Host hits; overt ops add +2 + net Host hits. Reaches threshold → alert/IC', 'SR3 pp. 214–215'],
+      ['3. Cybercombat Roll', 'Attack Skill/IC + Hack Pool vs Target DF; Defense = Evasion/Shield/IC + Hack Pool vs Utility/DF', 'SR3 pp. 220–222'],
+      ['4. IC & Dump Shock', 'White: Persona (Bod + Pool, Hardening/Armor). Gray/Black: Stun/Phys biofeedback (WIL only, no Pool). 10/10 → Dump Shock', 'SR3 pp. 221–222']
+    ]
+  },
+  {
+    id: 'flow_rigging_veh',
+    title: 'Flowchart: Rigging, Gunnery, Ram & Crash',
+    rows: [
+      ['1. Jumped-In vs Autopilot', 'Jumped-In (VCR): Rigger Rea/Init/Control Pool, Handling − VCR (min 2), 50% Stun feedback. Autopilot: Pilot/Autonav', 'SR3 pp. 139, 146, 149'],
+      ['2. Maneuver & Gunnery', 'Maneuver (open): Skill + Control − Handling. Gunnery: Gunnery + Control vs (Sig − floor(Sensor/2))', 'SR3 pp. 143, 146'],
+      ['3. Ramming & Hardened', 'Ram Power = floor(Speed/10) + Body diff (T-Bone M, Head-On S). Vehicle armor bounces ≤ Power, else floor(Armor/2) soak', 'SR3 pp. 144, 149'],
+      ['4. Crash Test', 'Required on Serious/Deadly vehicle hit or ≥ 10 Phys boxes: Skill + Control vs Handling + mods', 'SR3 p. 149']
+    ]
   }
 ];
 

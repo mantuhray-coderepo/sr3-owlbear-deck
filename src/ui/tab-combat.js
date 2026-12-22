@@ -1,4 +1,18 @@
+import OBR from 'https://esm.sh/@owlbear-rodeo/sdk@3.0.0';
 import { clampInt, sanitizeDamageCode, sanitizeName } from 'https://sr3-owlbear-deck.onrender.com/src/core/validators.js';
+import {
+  ATTACK_SOURCES,
+  ATTACK_SOURCE_LABELS,
+  getEntityPlaneInfo,
+  getLegalAttackSources,
+  getLegalTargets,
+  isMagicalEntity,
+  isSpiritEntity
+} from 'https://sr3-owlbear-deck.onrender.com/src/rules/attack-legality.js';
+import { renderUnifiedSpecialResolver } from 'https://sr3-owlbear-deck.onrender.com/src/ui/resolver-unified.js';
+import { renderAstralTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-astral.js';
+import { renderMatrixTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-matrix.js';
+import { renderRiggingTab } from 'https://sr3-owlbear-deck.onrender.com/src/ui/tab-rigging.js';
 /**
  * Combat tab UI: Initiative tracker, Resolve Attack (ranged/melee/ammo/immunity),
  * Explosives / AoE (scatter + multi-target soak), and Modifiers & Pools.
@@ -9,12 +23,14 @@ import {
   COMBAT_SUBTABS,
   ENHANCEMENT_SOURCES,
   ENHANCEMENT_SOURCE_LABELS,
+  ENTITY_TYPES,
   ENTITY_TYPE_LABELS,
   EXPLOSIVE_PRESETS,
   FIRING_MODES,
   LIGHTING_LEVELS,
   MOVEMENT_LABELS,
   RANGE_BANDS,
+  RIGGING_SUBTABS,
   VISION_LABELS,
   WEATHER_LEVELS
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/constants.js';
@@ -26,6 +42,8 @@ import {
   adjustCombatantPool,
   advanceCombatPhase,
   applyCrossPlaneDamage,
+  canControlEntity,
+  deleteEntity,
   executeSR3Roll,
   notifyError,
   getAllSceneEntities,
@@ -34,7 +52,10 @@ import {
   resetCombatEncounter,
   rollInitiativeForEntities,
   setActiveCombatant,
+  spawnPlanarManifestation,
   startNextCombatTurn,
+  updateCombatSession,
+  updateDisplayConfig,
   updateSceneEnvironment
 } from 'https://sr3-owlbear-deck.onrender.com/src/core/obr-sync.js';
 import {
@@ -42,10 +63,10 @@ import {
   createEmptyActionEconomy,
   getInitiativePenalty
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/initiative.js';
-import { applyConditionDamage } from 'https://sr3-owlbear-deck.onrender.com/src/rules/conditions.js';
 import { rollSR3Die } from 'https://sr3-owlbear-deck.onrender.com/src/rules/dice.js';
 import { getCombatantModifierBreakdown } from 'https://sr3-owlbear-deck.onrender.com/src/rules/modifiers.js';
 import { computeDerivedStats } from 'https://sr3-owlbear-deck.onrender.com/src/rules/pools.js';
+import { getRiggedVehicleProfile } from 'https://sr3-owlbear-deck.onrender.com/src/rules/vehicles.js';
 import {
   calculateAttackParameters,
   calculateBlastTargetDamage,
@@ -53,7 +74,9 @@ import {
   calculateDefenseParameters,
   calculateExplosiveScatter,
   getImmunityToNormalWeapons,
-  inferMagicalAttack
+  inferAntiVehicularAttack,
+  inferMagicalAttack,
+  parseDamageCode
 } from 'https://sr3-owlbear-deck.onrender.com/src/rules/combat-math.js';
 import { createEnhancement } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/encounter-io.js';
 import {
@@ -63,7 +86,25 @@ import {
 } from 'https://sr3-owlbear-deck.onrender.com/src/integrations/spellcast-fx.js';
 
 
-function renderConsumablePoolsStrip(entity, canControl) {
+function renderConsumablePoolsStrip(entity, canControl, allEntities = []) {
+  if (entity?.type === ENTITY_TYPES.VEHICLE) {
+    const prof = getRiggedVehicleProfile(entity, allEntities);
+    if (prof.isJumpedIn && prof.rigger && prof.controlPool.max > 0) {
+      const val = prof.controlPool;
+      return `
+        <div class="pool-strip">
+          <div class="pool-chip">
+            <span class="pool-chip-label">Control (${escapeHtml(prof.rigger.name)}):</span>
+            <button type="button" class="pool-mini-btn" data-pool-id="${escapeHtml(prof.rigger.id)}" data-pool-key="control" data-pool-delta="-1" ${!canControl || val.current <= 0 ? 'disabled' : ''}>-</button>
+            <span class="pool-chip-val ${val.current === 0 ? 'depleted' : ''}">${val.current}/${val.max}</span>
+            <button type="button" class="pool-mini-btn" data-pool-id="${escapeHtml(prof.rigger.id)}" data-pool-key="control" data-pool-delta="1" ${!canControl || val.current >= val.max ? 'disabled' : ''}>+</button>
+          </div>
+        </div>
+      `;
+    }
+    return '';
+  }
+
   const derived = computeDerivedStats(entity);
   const pools = derived.pools || {};
   const poolOrder = [
@@ -148,6 +189,53 @@ function renderInitiativeSubTab(container, state) {
               modBadges.push(`<span class="badge">Env +${mods.env.totalVisualTn}</span>`);
             }
 
+            const plane = getEntityPlaneInfo(c);
+            const isSpirit = isSpiritEntity(c);
+            const isMagical = isMagicalEntity(c);
+            const isLockedAstralProjection = Boolean(c.linkedHostId) && c.astralState === 'projecting';
+
+            let planarControlHtml = '';
+            if (isSpirit) {
+              const mat = plane.isMaterialized;
+              planarControlHtml = `
+                <button
+                  type="button"
+                  class="badge"
+                  data-toggle-materialize="${escapeHtml(c.id)}"
+                  style="cursor: ${canControl ? 'pointer' : 'default'}; color: ${mat ? 'var(--accent-amber)' : 'var(--accent-purple)'}; border-color: ${mat ? 'var(--accent-amber)' : 'var(--accent-purple)'};"
+                  title="${mat ? 'Materialized (Dual-Natured, Physical Init, Immunity to Normal Weapons). Click to Dematerialize to Astral Space.' : 'Unmaterialized in Astral Space (INT+20+1D6 Init, Astral targets only). Click to Materialize.'}"
+                  ${!canControl ? 'disabled' : ''}
+                >
+                  ${mat ? 'MAT [DUAL]' : 'ASTRAL'}
+                </button>
+              `;
+            } else if (isMagical) {
+              if (isLockedAstralProjection) {
+                planarControlHtml = `<span class="badge" style="color: var(--accent-purple); border-color: var(--accent-purple);" title="Spawned Astral Projection (Astral Plane Only)">ASTRAL</span>`;
+              } else {
+                const curState = plane.mode === 'astral' ? 'projecting' : plane.mode === 'dual' ? 'perceiving' : 'physical';
+                const stateColor =
+                  curState === 'projecting'
+                    ? 'var(--accent-purple)'
+                    : curState === 'perceiving'
+                      ? 'var(--accent-primary)'
+                      : 'var(--text-muted)';
+                planarControlHtml = `
+                  <select
+                    class="badge"
+                    data-init-plane="${escapeHtml(c.id)}"
+                    style="cursor: ${canControl ? 'pointer' : 'default'}; color: ${stateColor}; border-color: ${stateColor}; padding: 1px 4px; background: var(--bg-input);"
+                    title="Planar State: PHYS (Physical Only), DUAL (Astral Perception / Dual-Natured), ASTRAL (Projecting, INT+20+1D6 Init)"
+                    ${!canControl ? 'disabled' : ''}
+                  >
+                    <option value="physical" ${curState === 'physical' ? 'selected' : ''}>PHYS</option>
+                    <option value="perceiving" ${curState === 'perceiving' ? 'selected' : ''}>DUAL</option>
+                    <option value="projecting" ${curState === 'projecting' ? 'selected' : ''}>ASTRAL</option>
+                  </select>
+                `;
+              }
+            }
+
             const initDiceFormula = `${c._profile.effectiveBase}+${c._profile.dice}D6`;
             const initFormulaTooltip =
               c._profile.effectiveBase !== c._profile.base
@@ -167,6 +255,7 @@ function renderInitiativeSubTab(container, state) {
                   </div>
 
                   <div class="entity-meta-pills">
+                    ${planarControlHtml}
                     ${modBadges.join('')}
                     ${
                       isGM
@@ -179,7 +268,7 @@ function renderInitiativeSubTab(container, state) {
                   </div>
                 </div>
 
-                ${renderConsumablePoolsStrip(c, canControl)}
+                ${renderConsumablePoolsStrip(c, canControl, allEntities)}
 
                 <div class="action-economy-strip">
                   <div class="action-check-group">
@@ -343,6 +432,29 @@ function renderInitiativeSubTab(container, state) {
     });
   });
 
+  container.querySelectorAll('[data-toggle-materialize]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.toggleMaterialize;
+      await patchEntity(id, (curr) => {
+        const nextState = curr.astralState === 'projecting' ? 'perceiving' : 'projecting';
+        return { ...curr, astralState: nextState };
+      });
+    });
+  });
+
+  container.querySelectorAll('[data-init-plane]').forEach((sel) => {
+    sel.addEventListener('click', (e) => e.stopPropagation());
+    sel.addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const id = sel.dataset.initPlane;
+      const nextState = ['physical', 'perceiving', 'projecting'].includes(sel.value)
+        ? sel.value
+        : 'physical';
+      await patchEntity(id, { astralState: nextState });
+    });
+  });
+
   container.querySelectorAll('[data-pool-id]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -355,19 +467,26 @@ function renderInitiativeSubTab(container, state) {
   });
 
   container.querySelectorAll('[data-quick-attack]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      setState({
-        combatSubTab: COMBAT_SUBTABS.RESOLVER,
-        combatResolver: {
-          ...state.combatResolver,
-          attackerId: btn.dataset.quickAttack,
-          stage: 'setup',
-          attackResult: null,
-          defenseResult: null,
-          soakResult: null,
-          damageApplied: false
-        }
+      const atkEnt = allEntities.find((ent) => ent.id === btn.dataset.quickAttack);
+      const legalSrcs = getLegalAttackSources(atkEnt);
+      const nextSrc = legalSrcs[0] || ATTACK_SOURCES.RANGED;
+      setState({ combatSubTab: COMBAT_SUBTABS.RESOLVER });
+      await updateCombatSession({
+        ...state.combatResolver,
+        attackerId: btn.dataset.quickAttack,
+        attackSource: nextSrc,
+        attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+        defenderMode: nextSrc === ATTACK_SOURCES.MELEE ? 'opposed' : 'dodge',
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        stage: 'setup',
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
       });
     });
   });
@@ -466,16 +585,286 @@ function renderResolverSubTab(container, state) {
     return;
   }
 
-  const res = state.combatResolver;
+  const res = {
+    ...state.combatResolver,
+    ...(encounter.combatSession || {})
+  };
+  const allowPlayerRolls = encounter.displayConfig?.allowPlayerCombatRolls !== false;
   const attacker =
     visibleEntities.find((e) => e.id === res.attackerId) ||
     visibleEntities.find((e) => e.id === encounter.activeCombatantId) ||
     visibleEntities[0];
 
+  const legalSources = getLegalAttackSources(attacker);
+  const activeSource = legalSources.includes(res.attackSource)
+    ? res.attackSource
+    : legalSources[0] || ATTACK_SOURCES.RANGED;
+
+  const legalTargets = getLegalTargets(attacker, activeSource, visibleEntities);
   const defender =
-    visibleEntities.find((e) => e.id === res.defenderId && e.id !== attacker.id) ||
-    visibleEntities.find((e) => e.id !== attacker.id) ||
-    visibleEntities[0];
+    legalTargets.find((e) => e.id === res.defenderId) ||
+    legalTargets[0] ||
+    null;
+
+  const atkPlane = getEntityPlaneInfo(attacker);
+  const canRollAttacker = isGM || (allowPlayerRolls && canControlEntity(state, attacker));
+  const canRollDefender = isGM || (allowPlayerRolls && canControlEntity(state, defender));
+
+  const updateRes = (patch) => {
+    updateCombatSession({
+      ...res,
+      attackerId: attacker.id,
+      attackSource: activeSource,
+      defenderId: defender ? defender.id : '',
+      ...patch
+    });
+  };
+
+  // Inline Planar & Entity Operations bar (replaces separate Matrix / Astral / Rigging tabs)
+  const isPhysicalBody =
+    (attacker.type === ENTITY_TYPES.PC || attacker.type === ENTITY_TYPES.NPC) &&
+    attacker.astralState !== 'projecting' &&
+    !attacker.linkedHostId;
+  const isAwakened = (Number(attacker.attributes?.magic) || 0) > 0;
+  const linkedHostBody = attacker.linkedHostId
+    ? allEntities.find((e) => e.id === attacker.linkedHostId)
+    : null;
+
+  const planarActionsHtml = `
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; padding: 6px 8px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px;">
+      <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+        <span class="badge" style="color: var(--accent-primary);">SHARED COMBAT VIEW</span>
+        ${
+          isGM
+            ? `<button type="button" class="badge" id="btn-toggle-player-rolls" style="cursor: pointer; color: ${allowPlayerRolls ? 'var(--accent-green)' : 'var(--accent-amber)'};" title="Toggle whether players can roll Attacks, Dodges, Soak & Drain for their owned characters">
+                Player Rolls: ${allowPlayerRolls ? 'ON' : 'GM ONLY'}
+               </button>`
+            : `<span class="badge" style="color: ${allowPlayerRolls ? 'var(--accent-green)' : 'var(--text-muted)'};">${allowPlayerRolls ? 'Your Turn Controls Active' : 'GM Rolling'}</span>`
+        }
+      </div>
+      <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+        ${
+          isPhysicalBody && isAwakened && canRollAttacker
+            ? `<button type="button" class="btn btn-sm" id="btn-inline-project" title="Spawn Astral Form token + persistent VFX">Project Astral</button>`
+            : ''
+        }
+        ${
+          isPhysicalBody && canRollAttacker
+            ? `<button type="button" class="btn btn-sm" id="btn-inline-jackin" title="Spawn Matrix Persona token centered on map object 'Node' + persistent VFX">Jack In (Node)</button>`
+            : ''
+        }
+        ${
+          linkedHostBody && (attacker.astralState === 'projecting' || attacker.type === ENTITY_TYPES.MATRIX) && canRollAttacker
+            ? `<button type="button" class="btn btn-sm btn-danger" id="btn-inline-return" title="Dismiss spawned planar token & clear auras">${attacker.type === ENTITY_TYPES.MATRIX ? 'Jack Out' : 'Return to Body'}</button>`
+            : ''
+        }
+      </div>
+    </div>
+  `;
+
+  const wirePlanarActions = () => {
+    container.querySelector('#btn-toggle-player-rolls')?.addEventListener('click', async () => {
+      await updateDisplayConfig({ allowPlayerCombatRolls: !allowPlayerRolls });
+    });
+    container.querySelector('#btn-inline-project')?.addEventListener('click', async () => {
+      const spawned = await spawnPlanarManifestation(attacker.id, 'astral');
+      if (spawned) {
+        updateRes({ attackerId: spawned.id, attackSource: ATTACK_SOURCES.ASTRAL_COMBAT, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
+      }
+    });
+    container.querySelector('#btn-inline-jackin')?.addEventListener('click', async () => {
+      const spawned = await spawnPlanarManifestation(attacker.id, 'matrix');
+      if (spawned) {
+        updateRes({ attackerId: spawned.id, attackSource: ATTACK_SOURCES.MATRIX_CYBER, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
+      }
+    });
+    container.querySelector('#btn-inline-return')?.addEventListener('click', async () => {
+      if (!linkedHostBody) return;
+      await patchEntity(linkedHostBody.id, { inInitiative: true });
+      await deleteEntity(attacker.id);
+      updateRes({ attackerId: linkedHostBody.id, attackSource: ATTACK_SOURCES.RANGED, attackResult: null, defenseResult: null, soakResult: null, damageApplied: false });
+    });
+  };
+
+  // If using a non-Ranged/Melee source (Spell, Astral, Matrix, Vehicle), render unified header + specialized wizard
+  if (activeSource !== ATTACK_SOURCES.RANGED && activeSource !== ATTACK_SOURCES.MELEE) {
+    container.innerHTML = `
+      ${planarActionsHtml}
+      <div class="status-card" style="margin-bottom: 10px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+          <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">UNIFIED ATTACK SETUP</strong>
+          <button type="button" class="btn btn-sm" id="btn-reset-unified">Reset</button>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Attacker [${atkPlane.badge}]</label>
+            <select class="form-control" id="u-attacker-select">
+              ${visibleEntities
+                .map((e) => {
+                  const p = getEntityPlaneInfo(e);
+                  return `<option value="${escapeHtml(e.id)}" ${attacker.id === e.id ? 'selected' : ''}>[${p.badge}] ${escapeHtml(e.name)}</option>`;
+                })
+                .join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Rules-Legal Attack Source</label>
+            <select class="form-control" id="u-source-select">
+              ${legalSources
+                .map(
+                  (src) =>
+                    `<option value="${src}" ${activeSource === src ? 'selected' : ''}>${escapeHtml(ATTACK_SOURCE_LABELS[src] || src)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Rules-Legal Target (${legalTargets.length} valid)</label>
+          ${
+            legalTargets.length === 0
+              ? `<div style="font-size: 11px; color: var(--accent-amber); padding: 6px 8px; background: var(--bg-input); border-radius: 4px;">
+                  No rules-legal targets in scene for <strong>${escapeHtml(ATTACK_SOURCE_LABELS[activeSource])}</strong> from <strong>${escapeHtml(attacker.name)} [${atkPlane.badge}]</strong>.
+                 </div>`
+              : `<select class="form-control" id="u-defender-select">
+                  ${legalTargets
+                    .map((e) => {
+                      const p = getEntityPlaneInfo(e);
+                      return `<option value="${escapeHtml(e.id)}" ${defender?.id === e.id ? 'selected' : ''}>[${p.badge}] ${escapeHtml(e.name)}</option>`;
+                    })
+                    .join('')}
+                </select>`
+          }
+        </div>
+      </div>
+      <div id="unified-special-mount"></div>
+    `;
+
+    container.querySelector('#btn-reset-unified')?.addEventListener('click', () => {
+      updateRes({
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        spellDrainPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false,
+        spellDrainResult: null,
+        spellDrainApplied: false
+      });
+    });
+
+    container.querySelector('#u-attacker-select')?.addEventListener('change', (e) => {
+      const nextAtk = visibleEntities.find((ent) => ent.id === e.target.value);
+      const nextSources = getLegalAttackSources(nextAtk);
+      const nextSrc = nextSources.includes(activeSource) ? activeSource : nextSources[0];
+      updateRes({
+        attackerId: e.target.value,
+        attackSource: nextSrc,
+        attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
+      });
+    });
+
+    container.querySelector('#u-source-select')?.addEventListener('change', (e) => {
+      const nextSrc = e.target.value;
+      updateRes({
+        attackSource: nextSrc,
+        attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+        defenderMode: nextSrc === ATTACK_SOURCES.MELEE ? 'opposed' : 'dodge',
+        attackerPoolDice: 0,
+        defenderPoolDice: 0,
+        soakPoolDice: 0,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false,
+        spellDrainResult: null,
+        spellDrainApplied: false
+      });
+    });
+
+    container.querySelector('#u-defender-select')?.addEventListener('change', (e) => {
+      updateRes({
+        defenderId: e.target.value,
+        attackResult: null,
+        defenseResult: null,
+        soakResult: null,
+        damageApplied: false
+      });
+    });
+
+    wirePlanarActions();
+    if (defender) {
+      renderUnifiedSpecialResolver({
+        canRollAttacker,
+        canRollDefender,
+        container: container.querySelector('#unified-special-mount'),
+        state,
+        encounter,
+        allEntities,
+        attacker,
+        defender,
+        sourceId: activeSource,
+        res,
+        updateRes
+      });
+    }
+    return;
+  }
+
+  if (!defender) {
+    container.innerHTML = `
+      ${planarActionsHtml}
+      <div class="status-card">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+          <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">1. ATTACK SETUP &amp; ROLL</strong>
+          <select class="form-control" id="res-source-select" style="width: auto; padding: 2px 6px; font-size: 11px;">
+            ${legalSources
+              .map(
+                (src) =>
+                  `<option value="${src}" ${activeSource === src ? 'selected' : ''}>${escapeHtml(ATTACK_SOURCE_LABELS[src] || src)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Attacker [${atkPlane.badge}]</label>
+          <select class="form-control" id="res-attacker">
+            ${visibleEntities
+              .map((e) => {
+                const p = getEntityPlaneInfo(e);
+                return `<option value="${escapeHtml(e.id)}" ${attacker.id === e.id ? 'selected' : ''}>[${p.badge}] ${escapeHtml(e.name)}</option>`;
+              })
+              .join('')}
+          </select>
+        </div>
+        <div style="font-size: 11px; color: var(--accent-amber); padding: 8px; background: var(--bg-input); border-radius: 4px;">
+          No rules-legal physical targets in scene for <strong>${escapeHtml(ATTACK_SOURCE_LABELS[activeSource])}</strong> from <strong>${escapeHtml(attacker.name)} [${atkPlane.badge}]</strong>.
+        </div>
+      </div>
+    `;
+    wirePlanarActions();
+    container.querySelector('#res-source-select')?.addEventListener('change', (e) => {
+      const nextSrc = e.target.value;
+      updateRes({ attackSource: nextSrc, attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged' });
+    });
+    container.querySelector('#res-attacker')?.addEventListener('change', (e) => {
+      const nextAtk = visibleEntities.find((ent) => ent.id === e.target.value);
+      const nextSources = getLegalAttackSources(nextAtk);
+      updateRes({ attackerId: e.target.value, attackSource: nextSources[0] || ATTACK_SOURCES.RANGED });
+    });
+    return;
+  }
+
+  const safeDefender = defender;
 
   const attackerWeapons = Array.isArray(attacker.weapons) ? attacker.weapons : [];
   const selectedWeapon = res.selectedWeaponId
@@ -486,15 +875,26 @@ function renderResolverSubTab(container, state) {
   const outOfAmmo = selectedWeapon && isWeaponRanged && availableAmmo <= 0;
 
   const attackerPools = computeDerivedStats(attacker).pools || {};
-  const defenderPools = computeDerivedStats(defender).pools || {};
+  const defenderPools = computeDerivedStats(safeDefender).pools || {};
+  const defVehProf = safeDefender.type === ENTITY_TYPES.VEHICLE ? getRiggedVehicleProfile(safeDefender, allEntities) : null;
+  const isDefAutoVeh = Boolean(defVehProf && !defVehProf.isJumpedIn);
+  const defAutoVehDice = isDefAutoVeh
+    ? Math.max(Number(safeDefender.vehicle?.pilot) || 0, Number(safeDefender.vehicle?.autonav) || 0)
+    : 0;
+  const defDodgeAvail = defVehProf
+    ? (defVehProf.isJumpedIn ? Number(defVehProf.controlPool.current) || 0 : defAutoVehDice)
+    : Number(defenderPools.combat?.current) || 0;
+  const defDodgePoolLabel = defVehProf
+    ? (defVehProf.isJumpedIn ? `Rigger Control Pool Dice (Avail: ${defDodgeAvail})` : `Drone Pilot / Autonav Evasion (Max: ${defDodgeAvail})`)
+    : `Defender Combat Pool Dice (Avail: ${defDodgeAvail})`;
   const maxAttackerPool = Math.min(
     Number(res.skillRating) || 0,
     Number(attackerPools.combat?.current) || 0
   );
   const clampedAttackerPool = Math.min(maxAttackerPool, Math.max(0, Number(res.attackerPoolDice) || 0));
 
-  const atkParams = calculateAttackParameters(attacker, defender, res, encounter.environment, allEntities, availableAmmo);
-  const defParams = calculateDefenseParameters(defender, res, encounter.environment, allEntities);
+  const atkParams = calculateAttackParameters(attacker, safeDefender, res, encounter.environment, allEntities, availableAmmo);
+  const defParams = calculateDefenseParameters(safeDefender, res, encounter.environment, allEntities);
 
   const attackSuccesses = res.attackResult?.successes || 0;
   const defenseSuccesses = res.defenseResult?.successes || 0;
@@ -505,9 +905,9 @@ function renderResolverSubTab(container, state) {
     res.defenseResult &&
     defenseSuccesses > attackSuccesses;
 
-  const defenderImmunity = getImmunityToNormalWeapons(defender);
+  const defenderImmunity = getImmunityToNormalWeapons(safeDefender);
   const soakCalc = calculateDamageAndSoak({
-    defender,
+    defender: safeDefender,
     attackType: res.attackType,
     modifiedPower: atkParams.modeAdj.modifiedPower,
     modifiedLevelIndex: atkParams.modeAdj.modifiedLevelIndex,
@@ -517,28 +917,27 @@ function renderResolverSubTab(container, state) {
     forceStun: Boolean(atkParams.modeAdj.forceStun),
     calledShotBypassArmor: res.calledShot,
     isMagicalAttack: Boolean(res.isMagicalAttack),
+    isAntiVehicular: Boolean(res.isAntiVehicular),
     netAttackSuccesses: Math.max(1, netAttackSuccesses),
     soakSuccesses: res.soakResult?.successes || 0
   });
 
-  const updateRes = (patch) => {
-    setState({
-      combatResolver: {
-        ...state.combatResolver,
-        attackerId: attacker.id,
-        defenderId: defender.id,
-        ...patch
-      }
-    });
-  };
+
 
   container.innerHTML = `
+    ${planarActionsHtml}
     <div class="status-card" style="margin-bottom: 10px;">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-primary);">1. ATTACK SETUP &amp; ROLL</strong>
-        <div style="display: flex; gap: 4px;">
-          <button type="button" class="btn btn-sm ${res.attackType === 'ranged' ? 'btn-primary' : ''}" data-atk-mode="ranged">Ranged</button>
-          <button type="button" class="btn btn-sm ${res.attackType === 'melee' ? 'btn-primary' : ''}" data-atk-mode="melee">Melee</button>
+        <div style="display: flex; gap: 4px; align-items: center;">
+          <select class="form-control" id="res-source-select" style="width: auto; padding: 2px 6px; font-size: 11px;">
+            ${legalSources
+              .map(
+                (src) =>
+                  `<option value="${src}" ${activeSource === src ? 'selected' : ''}>${escapeHtml(ATTACK_SOURCE_LABELS[src] || src)}</option>`
+              )
+              .join('')}
+          </select>
           <button type="button" class="btn btn-sm" id="btn-reset-resolver" title="Reset Attack Sequence">Reset</button>
         </div>
       </div>
@@ -556,13 +955,13 @@ function renderResolverSubTab(container, state) {
           </select>
         </div>
         <div class="form-group">
-          <label>Target / Defender (Pool: ${defenderPools.combat?.current ?? 0}/${defenderPools.combat?.max ?? 0})</label>
+          <label>Legal Target (Pool: ${defenderPools.combat?.current ?? 0}/${defenderPools.combat?.max ?? 0})</label>
           <select class="form-control" id="res-defender">
-            ${visibleEntities
-              .map(
-                (e) =>
-                  `<option value="${escapeHtml(e.id)}" ${defender.id === e.id ? 'selected' : ''}>${escapeHtml(e.name)}</option>`
-              )
+            ${(legalTargets.length > 0 ? legalTargets : visibleEntities)
+              .map((e) => {
+                const p = getEntityPlaneInfo(e);
+                return `<option value="${escapeHtml(e.id)}" ${safeDefender.id === e.id ? 'selected' : ''}>[${p.badge}] ${escapeHtml(e.name)}</option>`;
+              })
               .join('')}
           </select>
         </div>
@@ -748,9 +1147,13 @@ function renderResolverSubTab(container, state) {
       `
           : ''
       }
-      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer; color: ${res.isMagicalAttack ? 'var(--accent-purple)' : 'var(--text-primary)'};">
+      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 4px; cursor: pointer; color: ${res.isMagicalAttack ? 'var(--accent-purple)' : 'var(--text-primary)'};">
         <input type="checkbox" id="res-magical-atk" ${res.isMagicalAttack ? 'checked' : ''} />
         Magical / Weapon Focus / Killing Hands Attack (Bypasses Spirit Immunity)
+      </label>
+      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 8px; cursor: pointer; color: ${res.isAntiVehicular ? '#38bdf8' : 'var(--text-primary)'};">
+        <input type="checkbox" id="res-anti-veh" ${res.isAntiVehicular ? 'checked' : ''} />
+        Anti-Vehicular / Heavy Weapon (Full Power vs Vehicles — SR3 p. 149)
       </label>
 
       <div style="background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; font-size: 11px;">
@@ -763,7 +1166,7 @@ function renderResolverSubTab(container, state) {
         </div>
       </div>
 
-      <button type="button" class="btn btn-primary" id="btn-roll-attack" style="width: 100%;" ${state.dicePending || outOfAmmo ? 'disabled' : ''}>
+      <button type="button" class="btn btn-primary" id="btn-roll-attack" style="width: 100%;" ${state.dicePending || outOfAmmo || !canRollAttacker ? 'disabled' : ''}>
         ${
           outOfAmmo
             ? 'OUT OF AMMO — CLICK RELOAD ABOVE'
@@ -833,8 +1236,8 @@ function renderResolverSubTab(container, state) {
 
         <div class="form-row">
           <div class="form-group">
-            <label>Defender Combat Pool Dice (Avail: ${defenderPools.combat?.current ?? 0})</label>
-            <input type="number" min="0" max="${defenderPools.combat?.current ?? 0}" class="form-control" id="res-def-pool" value="${Math.min(defenderPools.combat?.current ?? 0, Number(res.defenderPoolDice) || 0)}" ${res.attackType === 'melee' && res.defenderMode === 'opposed' && res.defenderDefaulting ? 'disabled' : ''} />
+            <label>${defDodgePoolLabel}</label>
+            <input type="number" min="0" max="${defDodgeAvail}" class="form-control" id="res-def-pool" value="${Math.min(defDodgeAvail, Number(res.defenderPoolDice) || (isDefAutoVeh ? defAutoVehDice : 0))}" ${res.attackType === 'melee' && res.defenderMode === 'opposed' && res.defenderDefaulting ? 'disabled' : ''} />
           </div>
           <div class="form-group">
             <label>Defense TN (${defParams.breakdown.join(', ')})</label>
@@ -842,7 +1245,7 @@ function renderResolverSubTab(container, state) {
           </div>
         </div>
 
-        <button type="button" class="btn btn-primary" id="btn-roll-defense" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+        <button type="button" class="btn btn-primary" id="btn-roll-defense" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
           ROLL DEFENSE (${defParams.totalDice}D6 vs TN ${defParams.effectiveTn})
         </button>
 
@@ -884,10 +1287,16 @@ function renderResolverSubTab(container, state) {
             ? `
           <div style="padding: 10px; border-radius: 4px; background: rgba(168, 85, 247, 0.14); border: 1px solid var(--accent-purple); text-align: center;">
             <strong style="color: var(--accent-purple); display: block; margin-bottom: 4px;">
-              IMMUNE TO NORMAL WEAPONS (2 × Force ${soakCalc.immunityForce} = ${soakCalc.immunityRating})
+              ${escapeHtml(soakCalc.finalLevelLabel)}
             </strong>
             <span style="font-size: 11px; color: var(--text-primary);">
-              Modified Weapon Power (${atkParams.modeAdj.modifiedPower}) &le; ${soakCalc.immunityRating}. The non-magical attack bounces off harmlessly (0 damage).
+              ${
+                soakCalc.vehicleImmuneStun
+                  ? 'Vehicles have no Stun Condition Monitor and ignore Stun damage (SR3 p. 149).'
+                  : soakCalc.vehicleBounce
+                    ? `Non-anti-vehicular attacks halve Power and drop 1 Damage Level vs Vehicles (SR3 p. 149). Attack bounces off Hardened Vehicle Armor (${soakCalc.effectiveArmor}) with 0 damage.`
+                    : `Modified Weapon Power (${atkParams.modeAdj.modifiedPower}) <= ${soakCalc.immunityRating}. The non-magical attack bounces off harmlessly (0 damage).`
+              }
             </span>
           </div>
         `
@@ -915,7 +1324,7 @@ function renderResolverSubTab(container, state) {
             </div>
           </div>
 
-          <button type="button" class="btn btn-primary" id="btn-roll-soak" style="width: 100%;" ${state.dicePending ? 'disabled' : ''}>
+          <button type="button" class="btn btn-primary" id="btn-roll-soak" style="width: 100%;" ${state.dicePending || !canRollDefender ? 'disabled' : ''}>
             ROLL DAMAGE RESISTANCE (${soakCalc.defenderBody + Math.min(defenderPools.combat?.current ?? 0, Number(res.soakPoolDice) || 0)}D6 vs TN ${soakCalc.resistanceTn})
           </button>
 
@@ -934,16 +1343,28 @@ function renderResolverSubTab(container, state) {
 
               ${
                 soakCalc.boxesToApply > 0
-                  ? `
-                <button type="button" class="btn btn-danger" id="btn-apply-damage" style="width: 100%;" ${res.damageApplied ? 'disabled' : ''}>
-                  ${
-                    res.damageApplied
-                      ? `✓ APPLIED ${soakCalc.boxesToApply} ${soakCalc.finalDamageType.toUpperCase()} BOXES TO ${escapeHtml(defender.name.toUpperCase())}`
-                      : `APPLY ${soakCalc.boxesToApply} ${soakCalc.finalDamageType.toUpperCase()} BOXES TO ${escapeHtml(defender.name.toUpperCase())}`
-                  }
-                </button>
-              `
+                  ? canRollDefender
+                    ? `
+                  <button type="button" class="btn btn-danger" id="btn-apply-damage" style="width: 100%;" ${res.damageApplied ? 'disabled' : ''}>
+                    ${
+                      res.damageApplied
+                        ? `✓ APPLIED ${soakCalc.boxesToApply} ${soakCalc.finalDamageType.toUpperCase()} BOXES TO ${escapeHtml(defender.name.toUpperCase())}`
+                        : `APPLY ${soakCalc.boxesToApply} ${soakCalc.finalDamageType.toUpperCase()} BOXES TO ${escapeHtml(defender.name.toUpperCase())}`
+                    }
+                  </button>
+                `
+                    : `<div style="text-align: center;"><span class="badge" style="color: var(--accent-amber);">Waiting for GM / Defender to Apply ${soakCalc.boxesToApply} ${soakCalc.finalDamageType.toUpperCase()} Boxes</span></div>`
                   : `<p style="font-size: 11px; color: var(--accent-green); text-align: center;">Target soaked all damage!</p>`
+              }
+              ${
+                soakCalc.crashTestRequired
+                  ? `
+                <div style="margin-top: 8px; padding: 6px 8px; border-radius: 4px; background: rgba(245, 158, 11, 0.14); border: 1px solid var(--accent-amber); display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                  <span style="font-size: 11px; color: var(--accent-amber);"><strong>CRASH TEST REQUIRED (SR3 p. 149)</strong></span>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-rm-open-crash">Roll Crash Test ▶</button>
+                </div>
+              `
+                  : ''
               }
             </div>
           `
@@ -955,19 +1376,83 @@ function renderResolverSubTab(container, state) {
     `
         : ''
     }
+
+    ${
+      defenderWonOpposedMelee
+        ? `
+      <div class="status-card" style="margin-top: 10px; border-color: var(--accent-amber);">
+        <strong style="font-size: 11px; letter-spacing: 0.04em; color: var(--accent-amber); display: block; margin-bottom: 8px;">
+          3. MELEE COUNTER-STRIKE (${escapeHtml(defender.name)} +${defenseSuccesses - attackSuccesses} NET)
+        </strong>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Counter-Strike Code</label>
+            <input type="text" class="form-control" id="res-def-dmg-code" value="${escapeHtml(res.defenderDamageCode || '4S')}" />
+          </div>
+          <div class="form-group">
+            <label>Track</label>
+            <select class="form-control" id="res-def-dmg-type">
+              <option value="physical" ${(res.defenderDamageType || 'physical') === 'physical' ? 'selected' : ''}>Physical</option>
+              <option value="stun" ${res.defenderDamageType === 'stun' ? 'selected' : ''}>Stun</option>
+            </select>
+          </div>
+          <div class="form-group" style="justify-content: flex-end;">
+            <button type="button" class="btn btn-primary" id="btn-roll-counter-soak" style="margin-top: 14px;" ${state.dicePending || !canRollAttacker ? 'disabled' : ''}>
+              Roll Attacker Soak (${Number(attacker.attributes?.body) || 4}D6)
+            </button>
+          </div>
+        </div>
+        ${
+          res.soakResult
+            ? (() => {
+                const csParsed = String(res.defenderDamageCode || '4S').match(/^(\d+)([LMSD])/i);
+                const csPwr = csParsed ? Number(csParsed[1]) : 4;
+                const csLvlIdx = csParsed ? ['None', 'L', 'M', 'S', 'D'].indexOf(csParsed[2].toUpperCase()) : 3;
+                const csCalc = calculateDamageAndSoak({
+                  defender: attacker,
+                  attackType: 'melee',
+                  modifiedPower: csPwr,
+                  modifiedLevelIndex: csLvlIdx > 0 ? csLvlIdx : 3,
+                  baseDamageType: res.defenderDamageType || 'physical',
+                  netAttackSuccesses: Math.max(1, defenseSuccesses - attackSuccesses),
+                  soakSuccesses: res.soakResult.successes || 0
+                });
+                return `
+                  <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                    <span style="font-size: 11px;">Soak [${res.soakResult.dice.join(', ')}] → <strong>${csCalc.finalLevelLabel}</strong></span>
+                    ${
+                      csCalc.boxesToApply > 0
+                        ? canRollAttacker
+                          ? `<button type="button" class="btn btn-sm btn-danger" id="btn-apply-counter-dmg" ${res.damageApplied ? 'disabled' : ''}>
+                              ${res.damageApplied ? '✓ Applied' : `Apply ${csCalc.boxesToApply} ${csCalc.finalDamageType.toUpperCase()} to ${escapeHtml(attacker.name)}`}
+                             </button>`
+                          : `<span class="badge" style="color: var(--accent-amber);">Waiting for GM / Attacker to Apply</span>`
+                        : `<span class="badge" style="color: var(--accent-green);">Soaked</span>`
+                    }
+                  </div>
+                `;
+              })()
+            : ''
+        }
+      </div>
+    `
+        : ''
+    }
   `;
 
-  container.querySelectorAll('[data-atk-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.atkMode;
-      updateRes({
-        attackType: mode,
-        defenderMode: mode === 'melee' ? 'opposed' : 'dodge',
-        attackResult: null,
-        defenseResult: null,
-        soakResult: null,
-        damageApplied: false
-      });
+  container.querySelector('#res-source-select')?.addEventListener('change', (e) => {
+    const nextSrc = e.target.value;
+    updateRes({
+      attackSource: nextSrc,
+      attackType: nextSrc === ATTACK_SOURCES.MELEE ? 'melee' : 'ranged',
+      defenderMode: nextSrc === ATTACK_SOURCES.MELEE ? 'opposed' : 'dodge',
+      attackerPoolDice: 0,
+      defenderPoolDice: 0,
+      soakPoolDice: 0,
+      attackResult: null,
+      defenseResult: null,
+      soakResult: null,
+      damageApplied: false
     });
   });
 
@@ -1020,6 +1505,7 @@ function renderResolverSubTab(container, state) {
       recoilComp: wpn.recoilComp,
       ammoType: wpn.ammoType || 'regular',
       isMagicalAttack: inferMagicalAttack(attacker, wpn.name),
+      isAntiVehicular: inferAntiVehicularAttack(wpn.name),
       attackResult: null,
       defenseResult: null,
       soakResult: null,
@@ -1084,11 +1570,13 @@ function renderResolverSubTab(container, state) {
   container.querySelector('#res-friends')?.addEventListener('change', (e) => updateRes({ friendsInMelee: clampInt(e.target.value, 0, 6, 0) }));
   container.querySelector('#res-reach')?.addEventListener('change', (e) => updateRes({ reachDiff: clampInt(e.target.value, -4, 4, 0) }));
   container.querySelector('#res-called-shot')?.addEventListener('change', (e) => updateRes({ calledShot: e.target.checked }));
+  wirePlanarActions();
   container.querySelector('#res-magical-atk')?.addEventListener('change', (e) => updateRes({ isMagicalAttack: e.target.checked }));
+  container.querySelector('#res-anti-veh')?.addEventListener('change', (e) => updateRes({ isAntiVehicular: e.target.checked }));
 
   container.querySelector('#btn-roll-attack')?.addEventListener('click', async () => {
     try {
-    const skill = Math.max(1, Number(container.querySelector('#res-skill')?.value) || res.skillRating);
+    const skill = clampInt(container.querySelector('#res-skill')?.value, 1, 20, res.skillRating || 1);
     const pool = Math.min(maxAttackerPool, Math.max(0, Number(container.querySelector('#res-atk-pool')?.value) || 0));
     const totalDice = skill + pool;
 
@@ -1149,7 +1637,7 @@ function renderResolverSubTab(container, state) {
 
     updateRes({
       skillRating: skill,
-      attackerPoolDice: pool,
+      attackerPoolDice: 0,
       attackResult: result,
       defenseResult: null,
       soakResult: null,
@@ -1164,34 +1652,37 @@ function renderResolverSubTab(container, state) {
   container.querySelector('#res-def-pool')?.addEventListener('change', (e) => updateRes({ defenderPoolDice: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-roll-defense')?.addEventListener('click', async () => {
-    const latestDefPool = Math.min(
-      defenderPools.combat?.current ?? 0,
-      Math.max(0, Number(container.querySelector('#res-def-pool')?.value) || 0)
-    );
+    const latestDefPool = clampInt(container.querySelector('#res-def-pool')?.value, 0, defDodgeAvail, 0);
     const latestRes = {
       ...res,
       defenderPoolDice: latestDefPool,
-      defenderSkill: Number(container.querySelector('#res-def-skill')?.value) || res.defenderSkill,
+      defenderSkill: clampInt(container.querySelector('#res-def-skill')?.value, 1, 20, res.defenderSkill || 4),
       defenderDefaulting: Boolean(container.querySelector('#res-def-defaulting')?.checked)
     };
-    const latestDefParams = calculateDefenseParameters(defender, latestRes, encounter.environment);
+    const latestDefParams = calculateDefenseParameters(defender, latestRes, encounter.environment, allEntities);
+    const defTn = defVehProf ? Math.max(2, defVehProf.handling) : latestDefParams.effectiveTn;
 
     if (latestDefParams.poolDiceSpent > 0) {
-      await adjustCombatantPool(defender.id, 'combat', -latestDefParams.poolDiceSpent);
+      if (defVehProf && defVehProf.isJumpedIn && defVehProf.rigger) {
+        await adjustCombatantPool(defVehProf.rigger.id, 'control', -latestDefParams.poolDiceSpent);
+      } else if (!defVehProf) {
+        await adjustCombatantPool(defender.id, 'combat', -latestDefParams.poolDiceSpent);
+      }
     }
 
     const result = await executeSR3Roll({
       diceCount: latestDefParams.totalDice,
-      baseTn: latestDefParams.effectiveTn,
+      baseTn: defTn,
       tnModifier: 0,
       testType: 'success',
       ruleOfSix: true,
-      label: `${defender.name} — ${res.attackType === 'ranged' ? 'Dodge' : 'Melee Defense'}`,
+      label: `${defender.name} — ${defVehProf ? 'Evasive Maneuver' : res.attackType === 'ranged' ? 'Dodge' : 'Melee Defense'}`,
       rollTarget: state.diceForm?.rollTarget || 'everyone'
     });
 
     updateRes({
       ...latestRes,
+      defenderPoolDice: 0,
       defenseResult: result,
       soakResult: null,
       damageApplied: false
@@ -1201,10 +1692,7 @@ function renderResolverSubTab(container, state) {
   container.querySelector('#res-soak-pool')?.addEventListener('change', (e) => updateRes({ soakPoolDice: clampInt(e.target.value, 0, 30, 0) }));
 
   container.querySelector('#btn-roll-soak')?.addEventListener('click', async () => {
-    const soakPool = Math.min(
-      defenderPools.combat?.current ?? 0,
-      Math.max(0, Number(container.querySelector('#res-soak-pool')?.value) || 0)
-    );
+    const soakPool = clampInt(container.querySelector('#res-soak-pool')?.value, 0, defenderPools.combat?.current ?? 0, 0);
     const totalSoakDice = soakCalc.defenderBody + soakPool;
 
     if (soakPool > 0) {
@@ -1222,20 +1710,78 @@ function renderResolverSubTab(container, state) {
     });
 
     updateRes({
-      soakPoolDice: soakPool,
+      soakPoolDice: 0,
       soakResult: result,
       damageApplied: false
     });
   });
 
   container.querySelector('#btn-apply-damage')?.addEventListener('click', async () => {
-    if (res.damageApplied || soakCalc.boxesToApply <= 0) return;
+    if (!canRollDefender || res.damageApplied || soakCalc.boxesToApply <= 0) return;
     const track = soakCalc.finalDamageType === 'stun' ? 'stun' : 'physical';
-
-    // Routes damage across planar boundaries (e.g. Rigger biofeedback, Astral/Matrix meat-body link)
     await applyCrossPlaneDamage(defender.id, track, soakCalc.boxesToApply);
-
     updateRes({ damageApplied: true });
+  });
+
+  container.querySelector('#btn-rm-open-crash')?.addEventListener('click', () => {
+    setState({
+      combatSubTab: COMBAT_SUBTABS.ENTITY_OPS,
+      selectedVehicleId: defender.id,
+      riggingSubTab: RIGGING_SUBTABS.OPERATIONS,
+      riggingOpForm: { ...state.riggingOpForm, testMode: 'crash', rollResult: null }
+    });
+  });
+
+  container.querySelector('#res-def-dmg-code')?.addEventListener('change', (e) => {
+    updateRes({ defenderDamageCode: sanitizeDamageCode(e.target.value, '4S') });
+  });
+  container.querySelector('#res-def-dmg-type')?.addEventListener('change', (e) => {
+    updateRes({ defenderDamageType: e.target.value === 'stun' ? 'stun' : 'physical' });
+  });
+
+  container.querySelector('#btn-roll-counter-soak')?.addEventListener('click', async () => {
+    const csParsed = String(res.defenderDamageCode || '4S').match(/^(\d+)([LMSD])/i);
+    const csPwr = csParsed ? Number(csParsed[1]) : 4;
+    const csLvlIdx = csParsed ? ['None', 'L', 'M', 'S', 'D'].indexOf(csParsed[2].toUpperCase()) : 3;
+    const csCalc = calculateDamageAndSoak({
+      defender: attacker,
+      attackType: 'melee',
+      modifiedPower: csPwr,
+      modifiedLevelIndex: csLvlIdx > 0 ? csLvlIdx : 3,
+      baseDamageType: res.defenderDamageType || 'physical',
+      netAttackSuccesses: Math.max(1, defenseSuccesses - attackSuccesses),
+      soakSuccesses: 0
+    });
+    const result = await executeSR3Roll({
+      diceCount: csCalc.defenderBody,
+      baseTn: csCalc.resistanceTn,
+      tnModifier: 0,
+      testType: 'success',
+      ruleOfSix: true,
+      label: `${attacker.name} — Counter-Strike Soak (${csCalc.stagedPower}${csCalc.stagedLevel})`,
+      rollTarget: state.diceForm?.rollTarget || 'everyone'
+    });
+    updateRes({ soakResult: result, damageApplied: false });
+  });
+
+  container.querySelector('#btn-apply-counter-dmg')?.addEventListener('click', async () => {
+    if (!canRollAttacker || res.damageApplied) return;
+    const csParsed = String(res.defenderDamageCode || '4S').match(/^(\d+)([LMSD])/i);
+    const csPwr = csParsed ? Number(csParsed[1]) : 4;
+    const csLvlIdx = csParsed ? ['None', 'L', 'M', 'S', 'D'].indexOf(csParsed[2].toUpperCase()) : 3;
+    const csCalc = calculateDamageAndSoak({
+      defender: attacker,
+      attackType: 'melee',
+      modifiedPower: csPwr,
+      modifiedLevelIndex: csLvlIdx > 0 ? csLvlIdx : 3,
+      baseDamageType: res.defenderDamageType || 'physical',
+      netAttackSuccesses: Math.max(1, defenseSuccesses - attackSuccesses),
+      soakSuccesses: res.soakResult?.successes || 0
+    });
+    if (csCalc.boxesToApply > 0) {
+      await applyCrossPlaneDamage(attacker.id, csCalc.finalDamageType, csCalc.boxesToApply);
+      updateRes({ damageApplied: true });
+    }
   });
 }
 
@@ -1361,7 +1907,7 @@ function renderModifiersSubTab(container, state) {
                 : ''
             }
           </div>
-          ${renderConsumablePoolsStrip(selectedEntity, canControl) || `<span style="font-size: 11px; color: var(--text-muted);">No dice pools for this entity type.</span>`}
+          ${renderConsumablePoolsStrip(selectedEntity, canControl, allEntities) || `<span style="font-size: 11px; color: var(--text-muted);">No dice pools for this entity type.</span>`}
         </div>
 
         <div class="status-card" style="margin-bottom: 10px;">
@@ -1934,20 +2480,92 @@ function renderExplosivesSubTab(container, state) {
     const dirDie = rollSR3Die(false);
     const scatterInfo = calculateExplosiveScatter(scatterRoll.sumTotal, throwRes.successes, dirDie);
 
+    // Compute scattered detonation coordinates using live OBR scene grid DPI & scale
+    const itemsById = new Map(state.items.map((i) => [i.id, i]));
+    const aimToken = primaryTarget?.tokenId ? itemsById.get(primaryTarget.tokenId) : null;
+    let blastPos = null;
+    let autoTargets = [];
+    let metersPerCell = 2; // SR3 standard fallback: 1 grid cell = 2m
+
+    try {
+      const gridScale = await OBR.scene.grid.getScale();
+      const mult = Number(gridScale?.parsed?.multiplier);
+      const unit = String(gridScale?.parsed?.unit || '').trim().toLowerCase();
+      if (Number.isFinite(mult) && mult > 0) {
+        if (/^(m|meter|meters|metre|metres)$/.test(unit)) {
+          metersPerCell = mult;
+        } else if (/^(ft|foot|feet|')$/.test(unit)) {
+          metersPerCell = mult * 0.3048;
+        } else if (/^(yd|yds|yard|yards)$/.test(unit)) {
+          metersPerCell = mult * 0.9144;
+        } else if (/^(km|kilometer|kilometers|kilometre|kilometres)$/.test(unit)) {
+          metersPerCell = mult * 1000;
+        }
+      }
+    } catch {
+      metersPerCell = 2;
+    }
+
+    if (aimToken && aimToken.position) {
+      let dpi = 150;
+      try {
+        dpi = await OBR.scene.grid.getDpi();
+      } catch {
+        dpi = 150;
+      }
+      const pxPerMeter = dpi / metersPerCell;
+      blastPos = {
+        x: (Number(aimToken.position.x) || 0) + (scatterInfo.dx || 0) * scatterInfo.distanceMeters * pxPerMeter,
+        y: (Number(aimToken.position.y) || 0) + (scatterInfo.dy || 0) * scatterInfo.distanceMeters * pxPerMeter
+      };
+
+      // Automatically scan all physical entities with linked tokens within effective blast radius (Power >= 2)
+      const parsedBase = parseDamageCode(form.damageCode);
+      const falloff = Math.max(1, Number(form.falloffPerMeter) || 1);
+      const maxRadiusMeters = Math.max(0, Math.floor((parsedBase.power - 2) / falloff));
+
+      for (const ent of visibleEntities) {
+        const plane = getEntityPlaneInfo(ent);
+        if (!plane.hasPhysical || !ent.tokenId) continue;
+        const tok = itemsById.get(ent.tokenId);
+        if (!tok || !tok.position) continue;
+        const dx = (Number(tok.position.x) || 0) - blastPos.x;
+        const dy = (Number(tok.position.y) || 0) - blastPos.y;
+        const distMeters = Math.round(Math.hypot(dx, dy) / pxPerMeter);
+        if (distMeters <= maxRadiusMeters) {
+          autoTargets.push({
+            entityId: ent.id,
+            distanceMeters: distMeters,
+            soakResult: null,
+            damageApplied: false
+          });
+        }
+      }
+      autoTargets.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    }
+
+    // Scale preset VFX radius (authored at 2m/cell) to the active room grid scale
+    const presetMeters = (Number(preset.radiusCells) || 3) * 2;
+    const scaledRadiusCells = Math.max(1, Math.round((presetMeters / metersPerCell) * 2) / 2);
+
     await triggerExplosionVfx({
       targetEntity: primaryTarget,
+      atPosition: blastPos,
       element: preset.vfxElement,
       style: preset.vfxStyle,
-      radiusCells: preset.radiusCells,
+      radiusCells: scaledRadiusCells,
       enabled: encounter.displayConfig?.enableSpellcastFx !== false
     });
 
-    const nextTargets = aoeTargets.some((t) => t.entityId === primaryTarget.id)
-      ? aoeTargets
-      : [...aoeTargets, { entityId: primaryTarget.id, distanceMeters: scatterInfo.distanceMeters, soakResult: null, damageApplied: false }];
+    const nextTargets =
+      autoTargets.length > 0
+        ? autoTargets
+        : aoeTargets.some((t) => t.entityId === primaryTarget.id)
+          ? aoeTargets
+          : [...aoeTargets, { entityId: primaryTarget.id, distanceMeters: scatterInfo.distanceMeters, soakResult: null, damageApplied: false }];
 
     updateForm({
-      combatPoolSpend: clampedPool,
+      combatPoolSpend: 0,
       throwResult: throwRes,
       scatterResult: scatterInfo,
       aoeTargets: nextTargets
@@ -2053,6 +2671,48 @@ function renderExplosivesSubTab(container, state) {
   });
 }
 
+function renderEntityOpsSubTab(container, state) {
+  const encounter = getEncounterState(state);
+  const allEntities = getAllSceneEntities(state);
+  const activeEnt = allEntities.find((e) => e.id === encounter.activeCombatantId) || null;
+
+  let defaultMode = 'magic';
+  if (activeEnt) {
+    if (activeEnt.type === ENTITY_TYPES.MATRIX || activeEnt.type === ENTITY_TYPES.IC) {
+      defaultMode = 'matrix';
+    } else if (activeEnt.type === ENTITY_TYPES.VEHICLE) {
+      defaultMode = 'rigging';
+    } else if ((Number(activeEnt.attributes?.magic) || 0) > 0 || activeEnt.type === ENTITY_TYPES.CRITTER) {
+      defaultMode = 'magic';
+    }
+  }
+  const activeMode = state.entityOpsMode || defaultMode;
+
+  container.innerHTML = `
+    <div style="display: flex; gap: 4px; margin-bottom: 8px;">
+      <button type="button" class="btn btn-sm ${activeMode === 'magic' ? 'btn-primary' : ''}" data-eops-mode="magic" style="flex: 1;">Magic / Conjuring</button>
+      <button type="button" class="btn btn-sm ${activeMode === 'matrix' ? 'btn-primary' : ''}" data-eops-mode="matrix" style="flex: 1;">Matrix / Host</button>
+      <button type="button" class="btn btn-sm ${activeMode === 'rigging' ? 'btn-primary' : ''}" data-eops-mode="rigging" style="flex: 1;">Rigging / Crash</button>
+    </div>
+    <div id="entity-ops-mount"></div>
+  `;
+
+  container.querySelectorAll('[data-eops-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setState({ entityOpsMode: btn.dataset.eopsMode });
+    });
+  });
+
+  const mount = container.querySelector('#entity-ops-mount');
+  if (activeMode === 'matrix') {
+    renderMatrixTab(mount, state);
+  } else if (activeMode === 'rigging') {
+    renderRiggingTab(mount, state);
+  } else {
+    renderAstralTab(mount, state);
+  }
+}
+
 export function renderCombatTab(container, state) {
   if (!state.sceneReady) {
     container.innerHTML = `
@@ -2073,6 +2733,9 @@ export function renderCombatTab(container, state) {
       </button>
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.RESOLVER ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.RESOLVER}">
         Resolve Attack
+      </button>
+      <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.ENTITY_OPS ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.ENTITY_OPS}">
+        Entity Ops
       </button>
       <button type="button" class="subtab-btn ${state.combatSubTab === COMBAT_SUBTABS.EXPLOSIVES ? 'active' : ''}" data-subtab="${COMBAT_SUBTABS.EXPLOSIVES}">
         Explosives / AoE
@@ -2095,6 +2758,8 @@ export function renderCombatTab(container, state) {
     renderInitiativeSubTab(subContent, state);
   } else if (state.combatSubTab === COMBAT_SUBTABS.RESOLVER) {
     renderResolverSubTab(subContent, state);
+  } else if (state.combatSubTab === COMBAT_SUBTABS.ENTITY_OPS) {
+    renderEntityOpsSubTab(subContent, state);
   } else if (state.combatSubTab === COMBAT_SUBTABS.EXPLOSIVES) {
     renderExplosivesSubTab(subContent, state);
   } else {
