@@ -1,8 +1,9 @@
 {
   "name": "SR3 Tactical",
   "version": "2.3.0",
-  "manifest_version": 1,
+  "manifest_version": 2,
   "author": "mantuhray",
+  "homepage_url": "https://github.com/mantuhray-coderepo/sr3-owlbear-deck",
   "description": "Shadowrun 3rd Edition Tactical Tracker",
   "icon": "https://sr3-owlbear-deck.onrender.com/icon.svg",
   "action": {
